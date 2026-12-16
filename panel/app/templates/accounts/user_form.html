@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_id %}user-form{% endblock %}
+{% block topbar_title %}{{ title }}{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">{{ title }}</h1>
+      <p class="page-sub">
+        {% if mode == 'create' %}Создание учётной записи и выдача прав. Пароль временный — пользователь сменит его при первом входе.
+        {% else %}Изменение роли, прав, пароля и 2FA для <span class="mono">{{ target_user.username }}</span>.{% endif %}
+      </p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{% url 'users_list' %}">← К пользователям</a>
+    </div>
+  </div>
+
+  <form method="post" novalidate style="max-width: 1040px;">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="flash error" style="margin-bottom: 16px;"><span>{{ form.non_field_errors }}</span></div>
+    {% endif %}
+
+    <div class="form-layout">
+      <div class="stack">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Учётная запись</h2>
+              <p class="card-sub">Логин, контакты и роль.</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="form-grid">
+              {% if mode == 'create' %}
+                <div class="field span-2">
+                  <label class="label" for="{{ form.username.id_for_label }}">Логин</label>
+                  {{ form.username }}
+                  {% if form.username.errors %}<ul class="errors">{{ form.username.errors }}</ul>{% endif %}
+                  <div class="help">Латиница, цифры, точка, дефис, подчёркивание. Используется для входа.</div>
+                </div>
+              {% else %}
+                <div class="field span-2">
+                  <span class="label">Логин</span>
+                  <div class="secret-code" style="justify-content: space-between;">
+                    <span>{{ target_user.username }}</span>
+                    {% if target_user.is_superuser %}<span class="badge orange">суперпользователь</span>{% endif %}
+                  </div>
+                </div>
+              {% endif %}
+
+              <div class="field">
+                <label class="label" for="{{ form.first_name.id_for_label }}">Имя</label>
+                {{ form.first_name }}
+                {% if form.first_name.errors %}<ul class="errors">{{ form.first_name.errors }}</ul>{% endif %}
+              </div>
+              <div class="field">
+                <label class="label" for="{{ form.last_name.id_for_label }}">Фамилия</label>
+                {{ form.last_name }}
+                {% if form.last_name.errors %}<ul class="errors">{{ form.last_name.errors }}</ul>{% endif %}
+              </div>
+              <div class="field span-2">
+                <label class="label" for="{{ form.email.id_for_label }}">Email</label>
+                {{ form.email }}
+                {% if form.email.errors %}<ul class="errors">{{ form.email.errors }}</ul>{% endif %}
+              </div>
+              <div class="field span-2">
+                <label class="label" for="{{ form.role.id_for_label }}">Роль</label>
+                {{ form.role }}
+                {% if form.role.errors %}<ul class="errors">{{ form.role.errors }}</ul>{% endif %}
+                <div class="help">
+                  <strong>Администратор</strong> — все права и пользователи; <strong>Оператор</strong> — режимы, RCON, игроки, логи, аудит;
+                  <strong>Наблюдатель</strong> — только просмотр; <strong>Настраиваемый</strong> — права вручную ниже.
+                </div>
+                {% if target_user and target_user.is_superuser %}
+                  <div class="help" style="color: var(--accent-2);">Суперпользователь: роль и активность зафиксированы, права полные.</div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Права доступа</h2>
+              <p class="card-sub">Что пользователь может делать в панели. При ручном изменении роль станет «Настраиваемый».</p>
+            </div>
+            {% if form.permissions.errors %}<div class="errors">{{ form.permissions.errors }}</div>{% endif %}
+          </div>
+          <div class="card-body">
+            <div class="perm-grid">
+              {% for p in permission_items %}
+                <label class="perm-item">
+                  <input type="checkbox" name="permissions" value="{{ p.codename }}" {% if p.checked %}checked{% endif %}>
+                  <span>
+                    <span class="perm-title">{{ p.label }}</span>
+                    <span class="perm-desc">{{ p.description }}</span>
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">{% if mode == 'create' %}Пароль{% else %}Пароль и доступ{% endif %}</h2>
+              <p class="card-sub">Временный пароль пользователь сменит при первом входе.</p>
+            </div>
+          </div>
+          <div class="card-body">
+            {% if mode == 'create' %}
+              <div class="field">
+                <label class="label" for="{{ form.password.id_for_label }}">Временный пароль</label>
+                {{ form.password }}
+                {% if form.password.errors %}<ul class="errors">{{ form.password.errors }}</ul>{% endif %}
+              </div>
+              <div class="field">
+                <label class="label" for="{{ form.password_confirm.id_for_label }}">Повторите пароль</label>
+                {{ form.password_confirm }}
+                {% if form.password_confirm.errors %}<ul class="errors">{{ form.password_confirm.errors }}</ul>{% endif %}
+              </div>
+              <button class="btn btn-ghost btn-sm" type="button" data-generate-password>Сгенерировать пароль</button>
+              <div class="help" id="generated-password-hint" style="margin-top: 10px;"></div>
+            {% else %}
+              <div class="field">
+                <label class="label" for="{{ form.new_password.id_for_label }}">Новый временный пароль</label>
+                {{ form.new_password }}
+                {% if form.new_password.errors %}<ul class="errors">{{ form.new_password.errors }}</ul>{% endif %}
+                <div class="help">{{ form.new_password.help_text }}</div>
+              </div>
+              <div class="field">
+                <label class="label" for="{{ form.new_password_confirm.id_for_label }}">Повторите новый пароль</label>
+                {{ form.new_password_confirm }}
+                {% if form.new_password_confirm.errors %}<ul class="errors">{{ form.new_password_confirm.errors }}</ul>{% endif %}
+              </div>
+              <button class="btn btn-ghost btn-sm" type="button" data-generate-password>Сгенерировать пароль</button>
+              <div class="help" id="generated-password-hint" style="margin-top: 10px;"></div>
+              <hr style="border: 0; border-top: 1px solid var(--border); margin: 18px 0;">
+              <label class="check-row" for="{{ form.is_active.id_for_label }}">
+                {{ form.is_active }} <span>Учётная запись активна</span>
+              </label>
+              {% if form.is_active.errors %}<ul class="errors">{{ form.is_active.errors }}</ul>{% endif %}
+              <label class="check-row" for="{{ form.reset_totp.id_for_label }}" style="margin-top: 8px;">
+                {{ form.reset_totp }} <span>Сбросить 2FA (TOTP)</span>
+              </label>
+              <div class="help">{{ form.reset_totp.help_text }}</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-body">
+            <div class="form-actions" style="margin-top: 0;">
+              <button class="btn btn-primary" type="submit">{% if mode == 'create' %}Создать пользователя{% else %}Сохранить изменения{% endif %}</button>
+              <a class="btn btn-ghost" href="{% url 'users_list' %}">Отмена</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  {{ role_presets|json_script:"role-presets" }}
+{% endblock %}

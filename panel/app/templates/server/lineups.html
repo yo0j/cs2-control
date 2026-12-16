@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Раскатки{% endblock %}
+{% block page_id %}lineups{% endblock %}
+{% block topbar_title %}Каталог раскаток{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Каталог раскаток</h1>
+      <p class="page-sub">Сохранённые точки NadeLauncher и MatchZy. Создание, правка и удаление — в игре через маркеры и <span class="mono">!save</span>.</p>
+    </div>
+    <div class="page-actions">
+      <span class="badge orange">Всего: {{ total }}</span>
+      <span class="badge green">Показано: {{ items|length }}</span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 18px;">
+    <div class="card-body">
+      <form method="get" class="filters" data-auto-submit>
+        <div class="field wide">
+          <label class="label" for="filter-q">Поиск</label>
+          <input class="input" id="filter-q" type="text" name="q" value="{{ filters.q }}" placeholder="имя, описание, карта…">
+        </div>
+        <div class="field">
+          <label class="label" for="filter-map">Карта</label>
+          <select class="input" id="filter-map" name="map">
+            <option value="">Все карты</option>
+            {% for m in maps %}
+              <option value="{{ m }}" {% if filters.map == m %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="filter-type">Тип гранаты</label>
+          <select class="input" id="filter-type" name="type">
+            <option value="">Все типы</option>
+            {% for t in type_options %}
+              <option value="{{ t.value }}" {% if filters.type == t.value %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="filter-source">Источник</label>
+          <select class="input" id="filter-source" name="source">
+            <option value="">Все источники</option>
+            {% for value, label in sources %}
+              <option value="{{ value }}" {% if filters.source == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <button class="btn btn-primary" type="submit">Найти</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% if items %}
+    <div class="lineup-grid">
+      {% for item in items %}
+        <article class="lineup-card">
+          <div class="lineup-head">
+            <span class="lineup-map">{{ item.map }}</span>
+            <span class="badge {% if item.type == 'smoke' %}blue{% elif item.type == 'flash' %}orange{% elif item.type == 'molotov' %}red{% elif item.type == 'he' %}green{% elif item.type == 'decoy' %}purple{% else %}gray{% endif %}">{{ item.type_label }}</span>
+            <span class="badge gray">{{ item.source_label }}</span>
+          </div>
+          <h2 class="lineup-name">{{ item.name }}</h2>
+          <p class="lineup-desc {% if not item.description %}dim{% endif %}">{{ item.description|default:"Без описания" }}</p>
+          <div class="lineup-meta">
+            {% if item.throw_type %}<span>{{ item.throw_type }}</span>{% endif %}
+            {% if item.throw_strength %}<span>{{ item.throw_strength }}</span>{% endif %}
+            {% if item.creator %}<span>автор: {{ item.creator }}</span>{% endif %}
+          </div>
+          {% if item.source == 'matchzy' %}
+            <div class="lineup-id">MatchZy: .loadnade {{ item.name }}</div>
+          {% elif item.id %}
+            <div class="lineup-id">ID: {{ item.id }}</div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">
+      <strong>Раскаток не найдено</strong>
+      <span>Измени фильтры или сохрани раскатку в игре: <span class="mono">!nadelauncher on</span>, затем <span class="mono">!save имя</span> и бросок гранаты.</span>
+    </div>
+  {% endif %}
+{% endblock %}

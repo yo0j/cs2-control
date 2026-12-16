@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}Обзор{% endblock %}
+{% block page_id %}dashboard{% endblock %}
+{% block topbar_title %}Обзор сервера{% endblock %}
+{% block content %}
+  <div id="dashboard-root" data-status-url="{% url 'api_status' %}" data-can-manage="{% if perms.server.manage_players %}1{% else %}0{% endif %}">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Обзор сервера</h1>
+        <p class="page-sub">{{ server_hostname }} · {{ server_maxplayers }} слотов · SourceTV {{ tv_port }} · приватный сервер команды</p>
+      </div>
+      <div class="page-actions">
+        {% if perms.server.manage_settings %}
+          <a class="btn btn-ghost" href="{% url 'settings_view' %}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2.2"></circle><circle cx="9" cy="17" r="2.2"></circle></svg>
+            Настройки
+          </a>
+        {% endif %}
+        {% if perms.server.use_rcon %}
+          <a class="btn btn-ghost" href="{% url 'rcon' %}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 7l4 5-4 5M12 17h7"></path></svg>
+            RCON-консоль
+          </a>
+        {% endif %}
+        {% if perms.server.view_lineups %}
+          <a class="btn btn-primary" href="{% url 'lineups' %}">Каталог раскаток</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if status.helper_error %}
+      <div class="flash error" style="margin-bottom: 16px;"><span>Host-helper: {{ status.helper_error }}</span></div>
+    {% endif %}
+
+    <div class="stack">
+      <section class="hero">
+        <div>
+          <span class="hero-badge">
+            <span class="dot {% if status.service == 'active' %}green pulse{% else %}red{% endif %}" data-field="service-dot"></span>
+            Сервис: <span data-field="service-label">{% if status.service == 'active' %}онлайн{% else %}{{ status.service }}{% endif %}</span>
+          </span>
+          <h2 class="hero-name" data-field="server-name">{{ status.server.name|default:"Сервер недоступен" }}</h2>
+          <div class="hero-meta">
+            <span class="badge orange">Режим: <span data-field="mode">{{ status.mode }}</span></span>
+            <span class="badge blue">Карта: <span data-field="server-map">{{ status.server.map|default:"—" }}</span></span>
+            <span class="badge green">Игроки: <span data-field="server-players">{{ status.server.players|default:0 }}/{{ status.server.maxplayers|default:0 }}</span></span>
+            <span class="badge gray">Боты / TV: <span data-field="server-bots">{{ status.server.bots|default:0 }}</span></span>
+          </div>
+        </div>
+        <div class="hero-side">
+          <div class="hero-stat"><span>LAN-адрес</span><strong>{{ server_ip }}:{{ server_port }}</strong></div>
+          <div class="hero-stat"><span>SourceTV</span><strong>{{ tv_port }} UDP</strong></div>
+          <div class="hero-stat"><span>Uptime</span><strong data-field="uptime">{{ status.metrics.uptime_human|default:"—" }}</strong></div>
+          <div class="hero-stat"><span>Перезапусков</span><strong data-field="restarts">{{ status.restarts }}</strong></div>
+        </div>
+      </section>
+
+      {% if status.server_error %}
+        <div class="flash warning"><span>A2S: {{ status.server_error }}</span></div>
+      {% endif %}
+
+      <section class="metrics" aria-label="Метрики сервера">
+        {% with m=status.metrics %}
+          <div class="metric">
+            <div class="metric-head"><span>CPU</span><span class="dim">нагрузка</span></div>
+            <div class="metric-value" data-field="cpu-percent">{% if m %}{{ m.cpu_percent|floatformat:1 }}%{% else %}—{% endif %}</div>
+            <div class="metric-sub" data-field="cpu-sub">{% if m %}{{ m.cpu_count }} ядер · load {{ m.load|join:" / " }}{% else %}нет данных{% endif %}</div>
+            <div class="bar"><div class="bar-fill" data-field="cpu-bar" style="width: {{ m.cpu_percent|default:0 }}%"></div></div>
+          </div>
+          <div class="metric">
+            <div class="metric-head"><span>Память</span><span class="dim">RAM</span></div>
+            <div class="metric-value" data-field="mem-percent">{% if m %}{{ m.memory.percent|floatformat:1 }}%{% else %}—{% endif %}</div>
+            <div class="metric-sub" data-field="mem-sub">{% if m %}{{ m.memory.used|filesizeformat }} из {{ m.memory.total|filesizeformat }}{% else %}нет данных{% endif %}</div>
+            <div class="bar"><div class="bar-fill blue" data-field="mem-bar" style="width: {{ m.memory.percent|default:0 }}%"></div></div>
+          </div>
+          <div class="metric">
+            <div class="metric-head"><span>Диск</span><span class="dim">/</span></div>
+            <div class="metric-value" data-field="disk-percent">{% if m %}{{ m.disk.percent|floatformat:1 }}%{% else %}—{% endif %}</div>
+            <div class="metric-sub" data-field="disk-sub">{% if m %}свободно {{ m.disk.free|filesizeformat }} из {{ m.disk.total|filesizeformat }}{% else %}нет данных{% endif %}</div>
+            <div class="bar"><div class="bar-fill green" data-field="disk-bar" style="width: {{ m.disk.percent|default:0 }}%"></div></div>
+          </div>
+          <div class="metric">
+            <div class="metric-head"><span>Сервис</span><span class="dim">systemd</span></div>
+            <div class="metric-value" data-field="service-state" style="font-size: 19px;">{{ status.service }}</div>
+            <div class="metric-sub">uptime <span data-field="uptime">{{ status.metrics.uptime_human|default:"—" }}</span> · рестартов <span data-field="restarts">{{ status.restarts }}</span></div>
+            <div class="bar"><div class="bar-fill green" style="width: {% if status.service == 'active' %}100{% else %}12{% endif %}%"></div></div>
+          </div>
+        {% endwith %}
+      </section>
+
+      <div class="dash-grid">
+        <div class="stack">
+          <section class="card" id="modes">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Режим сервера</h2>
+                <p class="card-sub">Переключение перезапускает CS2 и применяет конфиг выбранного режима. Обычно 15–40 секунд.</p>
+              </div>
+              <span class="badge orange">Сейчас: <span data-field="mode">{{ status.mode }}</span></span>
+            </div>
+            <div class="card-body">
+              <div class="mode-grid">
+                {% for mode in modes %}
+                  {% if perms.server.switch_mode %}
+                    <form class="mode-form" method="post" action="{% url 'switch_mode' %}" data-mode-form data-mode-label="{{ mode.label }}" data-confirm="Переключить режим на «{{ mode.label }}»? Сервер будет перезапущен.">
+                      {% csrf_token %}
+                      <input type="hidden" name="mode" value="{{ mode.key }}">
+                      <button class="mode-card accent-{{ mode.accent }} {% if mode.key == status.mode %}active{% endif %}" type="submit" {% if mode.key == status.mode %}disabled{% endif %}>
+                        <span class="mode-head">
+                          <span class="mode-glyph">{{ mode.code }}</span>
+                          <span>
+                            <span class="mode-name">{{ mode.label }}</span>
+                            <span class="mode-sub">{{ mode.subtitle }}</span>
+                          </span>
+                        </span>
+                        <p class="mode-desc">{{ mode.description }}</p>
+                        <span class="mode-foot">
+                          <span class="mode-tag">{{ mode.tag }}</span>
+                          {% if mode.key == status.mode %}<span class="mode-active-badge">Активен</span>{% endif %}
+                        </span>
+                      </button>
+                    </form>
+                  {% else %}
+                    <div class="mode-card accent-{{ mode.accent }} {% if mode.key == status.mode %}active{% endif %}">
+                      <span class="mode-head">
+                        <span class="mode-glyph">{{ mode.code }}</span>
+                        <span>
+                          <span class="mode-name">{{ mode.label }}</span>
+                          <span class="mode-sub">{{ mode.subtitle }}</span>
+                        </span>
+                      </span>
+                      <p class="mode-desc">{{ mode.description }}</p>
+                      <span class="mode-foot">
+                        <span class="mode-tag">{{ mode.tag }}</span>
+                        {% if mode.key == status.mode %}<span class="mode-active-badge">Активен</span>{% endif %}
+                      </span>
+                    </div>
+                  {% endif %}
+                {% endfor %}
+              </div>
+            </div>
+          </section>
+
+          <section class="card" id="players">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Игроки онлайн</h2>
+                <p class="card-sub">Список обновляется автоматически каждые 8 секунд.</p>
+              </div>
+              <span class="badge green">Сейчас: <span data-field="server-players">{{ status.server.players|default:0 }}/{{ status.server.maxplayers|default:0 }}</span></span>
+            </div>
+            <div class="card-body">
+              <div id="players-wrap" class="{% if not status.players.players %}hidden{% endif %}">
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Игрок</th>
+                        <th>Время</th>
+                        <th>Ping</th>
+                        <th>Статус</th>
+                        <th>Адрес</th>
+                        {% if perms.server.manage_players %}<th></th>{% endif %}
+                      </tr>
+                    </thead>
+                    <tbody id="players-tbody">
+                      {% for p in status.players.players %}
+                        <tr>
+                          <td class="mono">{{ p.userid }}</td>
+                          <td class="player-name">{{ p.name }}</td>
+                          <td class="mono muted">{{ p.time }}</td>
+                          <td class="mono">{{ p.ping }}</td>
+                          <td><span class="badge green">{{ p.state }}</span></td>
+                          <td class="mono muted">{{ p.adr }}</td>
+                          {% if perms.server.manage_players %}
+                            <td class="actions">
+                              <form method="post" action="{% url 'players_action' %}" class="inline-form" data-confirm="Кикнуть игрока {{ p.name }}?">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="kick">
+                                <input type="hidden" name="userid" value="{{ p.userid }}">
+                                <button class="btn btn-ghost btn-sm" type="submit">Кик</button>
+                              </form>
+                              <form method="post" action="{% url 'players_action' %}" class="inline-form" data-confirm="Забанить игрока {{ p.name }} навсегда?">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="ban">
+                                <input type="hidden" name="userid" value="{{ p.userid }}">
+                                <button class="btn btn-danger btn-sm" type="submit">Бан</button>
+                              </form>
+                            </td>
+                          {% endif %}
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div id="players-empty" class="empty {% if status.players.players %}hidden{% endif %}">
+                <strong>{% if status.service == 'active' %}На сервере пока нет игроков{% else %}Сервер остановлен{% endif %}</strong>
+                <span>{% if status.players_error %}{{ status.players_error }}{% else %}Как только кто-то подключится, он появится здесь.{% endif %}</span>
+              </div>
+              {% if perms.server.manage_players %}
+                <form method="post" action="{% url 'players_action' %}" class="announce-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="say">
+                  <input class="input" type="text" name="message" maxlength="200" placeholder="Объявление в чат сервера…" required>
+                  <button class="btn btn-primary" type="submit">Отправить</button>
+                </form>
+              {% endif %}
+            </div>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="card" id="connection">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Подключение</h2>
+                <p class="card-sub">Только локальная сеть.{% if connect_password %} Пароль сервера — <span class="mono">{{ connect_password }}</span>.{% endif %}</p>
+              </div>
+              <button class="copy-btn" type="button" data-copy-target="#connect-commands">Копировать команды</button>
+            </div>
+            <div class="card-body">
+              <pre class="plugin-pre" id="connect-commands">{% if connect_password %}password {{ connect_password }}
+{% endif %}connect {{ server_ip }}:{{ server_port }}</pre>
+              <div class="kv" style="margin-top: 12px;">
+                <div class="kv-row"><span class="kv-key">Игровой порт</span><span class="kv-val">{{ server_ip }}:{{ server_port }}</span></div>
+                <div class="kv-row"><span class="kv-key">SourceTV</span><span class="kv-val">{{ server_ip }}:{{ tv_port }}</span></div>
+                {% if server_public_ip %}
+                  <div class="kv-row"><span class="kv-key">Снаружи (WAN)</span><span class="kv-val">{{ server_public_ip }}:{{ server_port }}</span></div>
+                {% endif %}
+              </div>
+            </div>
+          </section>
+
+          <section class="card" id="plugins">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Плагины</h2>
+                <p class="card-sub">Metamod и CounterStrikeSharp, загруженные плагины.</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="label" style="margin-bottom: 6px;">Metamod</div>
+              <pre class="plugin-pre" id="meta-list">{{ status.meta_list|default:"нет данных" }}</pre>
+              <div class="label" style="margin: 14px 0 6px;">CSSharp plugins</div>
+              <pre class="plugin-pre" id="css-plugins">{{ status.css_plugins|default:"нет данных" }}</pre>
+            </div>
+          </section>
+
+          {% if audit_recent %}
+            <section class="card" id="audit-mini">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Последние действия</h2>
+                  <p class="card-sub">Журнал администрирования.</p>
+                </div>
+                <a class="btn btn-ghost btn-sm" href="{% url 'audit' %}">Весь журнал</a>
+              </div>
+              <div class="card-body">
+                <div class="audit-mini">
+                  {% for e in audit_recent %}
+                    <div class="audit-mini-row">
+                      <span class="dot {% if e.success %}green{% else %}red{% endif %}"></span>
+                      <span><strong>{{ e.user.username|default:"system" }}</strong> · {{ e.action }}{% if e.target %} <span class="mono dim">{{ e.target|truncatechars:28 }}</span>{% endif %}</span>
+                      <time>{{ e.created_at|date:"d.m H:i" }}</time>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </section>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

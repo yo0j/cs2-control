@@ -1,0 +1,221 @@
+#!/bin/bash
+# Switch CS2 server mode and restart the service.
+# Usage: sudo cs2-mode <practice|scrim|competitive|casual|deathmatch|status|list>
+set -euo pipefail
+
+CONFIG_FILE="${CS2_CONTROL_CONFIG:-/etc/cs2-control/config.env}"
+if [ -r "$CONFIG_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONFIG_FILE"
+fi
+
+MODES_DIR="${CS2_MODES_DIR:-/srv/cs2-control/modes}"
+SERVER_DIR="${CS2_SERVER_DIR:-/srv/cs2-control/cs2-dedicated}"
+CSGO_DIR="$SERVER_DIR/game/csgo"
+CONFIG_DIR="${CS2_CONFIG_DIR:-/etc/cs2-control}"
+MODE_FILE="${CS2_MODE_FILE:-$CONFIG_DIR/current_mode}"
+ENV_FILE="${CS2_MODE_ENV_FILE:-$CONFIG_DIR/mode.env}"
+SERVER_IP="${CS2_SERVER_IP:-127.0.0.1}"
+SERVER_PORT="${CS2_SERVER_PORT:-27015}"
+SERVICE="${CS2_SYSTEMD_SERVICE:-cs2}"
+GAME_USER="${CS2_GAME_USER:-cs2}"
+GAME_GROUP="${CS2_GAME_GROUP:-$GAME_USER}"
+RUNTIME_DIR="${CS2_RUNTIME_DIR:-/run/cs2-control}"
+
+MODES=(practice scrim competitive casual deathmatch)
+MATCHZY_DLL="$CSGO_DIR/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll"
+NADE_DLL="$CSGO_DIR/addons/counterstrikesharp/plugins/NadeLauncher/NadeLauncher.dll"
+
+usage() {
+    cat <<EOF
+Usage: sudo cs2-mode <mode|status|list>
+
+Modes:
+  practice      тренировка (MatchZy practice, бесконечный варм)
+  scrim         скрим 5v5 (MatchZy match mode: ready/knife/pauses)
+  competitive   ванильный Competitive
+  casual        ванильный Casual
+  deathmatch    ванильный Deathmatch
+
+  status        текущий режим и состояние сервера
+  list          список режимов
+EOF
+}
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "cs2-mode: запусти через sudo" >&2
+        exit 1
+    fi
+}
+
+a2s_info() {
+    python3 - "$SERVER_IP" "$SERVER_PORT" <<'PY'
+import socket, struct, sys
+
+host = sys.argv[1]
+port = int(sys.argv[2])
+
+def cstr(data, i):
+    j = data.index(b"\x00", i)
+    return data[i:j].decode("utf-8", "replace"), j + 1
+
+try:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(1.2)
+    req = b"\xff\xff\xff\xffTSource Engine Query\x00"
+    sock.sendto(req, (host, port))
+    data, _ = sock.recvfrom(4096)
+    if data[4:5] == b"A":
+        sock.sendto(req + data[5:9], (host, port))
+        data, _ = sock.recvfrom(4096)
+    if data[4:5] != b"I":
+        sys.exit(1)
+    i = 6  # skip header + protocol byte
+    name, i = cstr(data, i)
+    mapname, i = cstr(data, i)
+    folder, i = cstr(data, i)
+    game, i = cstr(data, i)
+    i += 2  # appid
+    players, maxp, bots = data[i], data[i + 1], data[i + 2]
+    print(f"{name} | map={mapname} | players={players}/{maxp} | bots={bots}")
+except Exception:
+    sys.exit(1)
+PY
+}
+
+show_status() {
+    local mode state info
+    mode=$(cat "$MODE_FILE" 2>/dev/null || echo "unknown")
+    state=$(systemctl is-active "$SERVICE" 2>/dev/null || true)
+    echo "Mode:    $mode"
+    echo "Service: $state"
+    if info=$(a2s_info); then
+        echo "Server:  $info"
+    else
+        echo "Server:  not responding"
+    fi
+}
+
+list_modes() {
+    local cur m
+    cur=$(cat "$MODE_FILE" 2>/dev/null || true)
+    for m in "${MODES[@]}"; do
+        if [ -d "$MODES_DIR/$m" ]; then
+            if [ "$m" = "$cur" ]; then
+                echo "* $m"
+            else
+                echo "  $m"
+            fi
+        fi
+    done
+}
+
+enable_dll() {
+    local dll=$1
+    if [ -f "$dll.disabled" ]; then
+        mv -f "$dll.disabled" "$dll"
+    fi
+}
+
+disable_dll() {
+    local dll=$1
+    if [ -f "$dll" ]; then
+        mv -f "$dll" "$dll.disabled"
+    fi
+}
+
+# MatchZy always boots with its default autostart mode (match mode) before
+# config overrides are read, and its sleep.cfg overwrites vanilla game-mode
+# cvars. NadeLauncher can do the same if activated. So for vanilla modes the
+# plugin DLLs are moved aside completely; practice/scrim restore them.
+configure_plugins() {
+    local mode=$1
+    case "$mode" in
+        practice|scrim)
+            enable_dll "$MATCHZY_DLL"
+            enable_dll "$NADE_DLL"
+            ;;
+        competitive|casual|deathmatch)
+            disable_dll "$MATCHZY_DLL"
+            disable_dll "$NADE_DLL"
+            ;;
+    esac
+}
+
+switch_mode() {
+    local mode=$1 state info
+    if [ ! -f "$MODES_DIR/$mode/server.cfg" ] || [ ! -f "$MODES_DIR/$mode/config_override.cfg" ] || [ ! -f "$MODES_DIR/$mode/mode.env" ]; then
+        echo "cs2-mode: конфиги режима '$mode' не найдены" >&2
+        exit 1
+    fi
+
+    echo "[*] Переключаю режим: $mode"
+    systemctl stop "$SERVICE" || true
+
+    install -o "$GAME_USER" -g "$GAME_GROUP" -m 644 "$MODES_DIR/common/prac_override.cfg" "$CSGO_DIR/cfg/MatchZy/prac_override.cfg"
+    for f in gamemode_casual_server.cfg gamemode_competitive_server.cfg gamemode_deathmatch_server.cfg; do
+        install -o "$GAME_USER" -g "$GAME_GROUP" -m 644 "$MODES_DIR/common/$f" "$CSGO_DIR/cfg/$f"
+    done
+    install -o "$GAME_USER" -g "$GAME_GROUP" -m 644 "$MODES_DIR/$mode/config_override.cfg" "$CSGO_DIR/cfg/MatchZy/config_override.cfg"
+    install -o "$GAME_USER" -g "$GAME_GROUP" -m 600 "$MODES_DIR/$mode/server.cfg" "$CSGO_DIR/cfg/server.cfg"
+
+    mkdir -p "$CONFIG_DIR" "$RUNTIME_DIR"
+    install -m 644 "$MODES_DIR/$mode/mode.env" "$ENV_FILE"
+    printf '%s\n' "$mode" > "$MODE_FILE"
+    chmod 644 "$MODE_FILE"
+
+    configure_plugins "$mode"
+
+    systemctl start "$SERVICE"
+
+    echo "[*] Жду загрузки сервера..."
+    for _ in $(seq 1 90); do
+        if info=$(a2s_info); then
+            echo "[+] Готово: $mode"
+            show_status
+            return 0
+        fi
+        state=$(systemctl is-active "$SERVICE" 2>/dev/null || true)
+        if [ "$state" != "active" ] && [ "$state" != "activating" ]; then
+            break
+        fi
+        sleep 2
+    done
+
+    echo "[-] Сервер не ответил после переключения." >&2
+    systemctl status "$SERVICE" --no-pager 2>&1 | tail -20 >&2 || true
+    journalctl -u "$SERVICE" --no-pager -n 40 2>&1 | tail -40 >&2 || true
+    exit 1
+}
+
+if [ $# -lt 1 ]; then
+    usage
+    exit 1
+fi
+
+case "$1" in
+    -h|--help|help)
+        usage
+        ;;
+    status)
+        show_status
+        ;;
+    list)
+        list_modes
+        ;;
+    practice|scrim|competitive|casual|deathmatch)
+        require_root
+        mkdir -p "$RUNTIME_DIR"
+        exec 9>"$RUNTIME_DIR/cs2-mode.lock"
+        if ! flock -n 9; then
+            echo "cs2-mode: переключение уже выполняется" >&2
+            exit 1
+        fi
+        switch_mode "$1"
+        ;;
+    *)
+        usage >&2
+        exit 1
+        ;;
+esac

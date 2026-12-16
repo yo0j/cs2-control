@@ -1,0 +1,33 @@
+{% extends "accounts/auth_base.html" %}
+{% block title %}Вход{% endblock %}
+{% block content %}
+  <h1 class="auth-title">Вход в панель</h1>
+  <p class="auth-sub">Управление сервером {{ server_hostname }}. Доступ только для администраторов и команды.</p>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="auth-error">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+  {% if error %}
+    <div class="auth-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="{% url 'login' %}" autocomplete="on">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field">
+      <label class="label" for="id_username">Логин</label>
+      <input class="input" id="id_username" type="text" name="username" value="{{ username }}" autocomplete="username" autofocus required>
+    </div>
+    <div class="field">
+      <label class="label" for="id_password">Пароль</label>
+      <input class="input" id="id_password" type="password" name="password" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit">Войти в панель</button>
+  </form>
+  <div class="auth-foot">
+    <span>{{ panel_name }} v{{ panel_version }}</span>
+    <span class="mono">LAN · {{ server_hostname }}</span>
+  </div>
+{% endblock %}

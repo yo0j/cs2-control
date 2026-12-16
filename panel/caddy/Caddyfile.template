@@ -1,0 +1,14 @@
+{
+	admin off
+	auto_https off
+	default_sni __PANEL_HOSTNAME__
+}
+
+http://__PANEL_BIND_IP__:__PANEL_HTTP_PORT__ {
+	redir https://{host}:__PANEL_HTTPS_PORT__{uri} permanent
+}
+
+https://__PANEL_BIND_IP__:__PANEL_HTTPS_PORT__, https://__PANEL_HOSTNAME__:__PANEL_HTTPS_PORT__ {
+	tls /etc/caddy/certs/server.crt /etc/caddy/certs/server.key
+	reverse_proxy web:8000
+}

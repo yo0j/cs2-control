@@ -1,0 +1,23 @@
+{% extends "accounts/auth_base.html" %}
+{% block title %}Двухфакторная аутентификация{% endblock %}
+{% block content %}
+  <h1 class="auth-title">Подтверждение входа</h1>
+  <p class="auth-sub">Пользователь <strong>{{ username }}</strong>. Введите 6-значный код из приложения-аутентификатора.</p>
+
+  {% if error %}
+    <div class="auth-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="{% url 'otp_verify' %}">
+    {% csrf_token %}
+    <div class="field">
+      <label class="label" for="id_code">Код из приложения</label>
+      <input class="input" id="id_code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10" autofocus required>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit">Подтвердить</button>
+  </form>
+  <div class="auth-foot">
+    <a href="{% url 'login' %}">← Вернуться ко входу</a>
+    <span class="mono">TOTP</span>
+  </div>
+{% endblock %}

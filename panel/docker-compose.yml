@@ -1,0 +1,42 @@
+services:
+  web:
+    build:
+      context: .
+    image: ${CS2_PANEL_IMAGE:-cs2-control-web:local}
+    env_file:
+      - /etc/cs2-control/panel.env
+    user: "${PANEL_UID}:${PANEL_GID}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ${CS2_PANEL_DATA_DIR}:/app/data
+      - ${CS2_SERVER_DIR}/game/csgo/cfg/MatchZy:/mnt/cs2/matchzy:ro
+      - ${CS2_SERVER_DIR}/game/csgo/addons/counterstrikesharp/plugins/NadeLauncher/data/lineups:/mnt/cs2/lineups:ro
+      - ${CS2_SERVER_DIR}/game/csgo/MatchZy:/mnt/cs2/demos:ro
+      - ${CS2_BACKUPS_DIR}:/mnt/cs2/backups:ro
+      - ${CS2_RUNTIME_DIR}:/run/cs2-control
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login/', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${CS2_PANEL_BIND_IP}:${CS2_PANEL_HTTP_PORT}:8080"
+      - "${CS2_PANEL_BIND_IP}:${CS2_PANEL_HTTPS_PORT}:8443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/certs:/etc/caddy/certs:ro
+    restart: unless-stopped

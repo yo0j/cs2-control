@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Настройки{% endblock %}
+{% block page_id %}settings{% endblock %}
+{% block topbar_title %}Настройки сервера{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Настройки сервера</h1>
+      <p class="page-sub">Карта, правила скрима и боты. Изменения, требующие перезапуска, применяются после подтверждения.</p>
+    </div>
+    <div class="page-actions">
+      <span class="badge orange">Режим: {{ current_mode_label }}</span>
+      <span class="badge blue">Карта: {{ current_map|default:"—" }}</span>
+      <a class="btn btn-ghost" href="{% url 'dashboard' %}">← На дашборд</a>
+    </div>
+  </div>
+
+  {% if error %}
+    <div class="flash error" style="margin-bottom: 16px;"><span>Настройки недоступны: {{ error }}</span></div>
+  {% endif %}
+
+  <div class="settings-grid">
+    <div class="stack">
+      <section class="card" id="map-settings">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Карта</h2>
+            <p class="card-sub">Карта по умолчанию для текущего режима — «{{ current_mode_label }}». После смены сервер перезапустится.</p>
+          </div>
+          <span class="badge gray">Текущий режим</span>
+        </div>
+        <div class="card-body">
+          <div class="map-current">
+            <span class="muted">Сейчас на сервере:</span>
+            <span class="badge blue">{{ current_map|default:"—" }}</span>
+            {% if current_mode == 'scrim' %}
+              <span class="badge red">сбросит текущий матч</span>
+            {% endif %}
+          </div>
+          <form method="post" action="{% url 'settings_map' %}" data-confirm="Сменить карту? Сервер будет перезапущен, текущий матч или тренировка сбросятся." data-overlay-title="Меняем карту…" data-overlay-text="Сервер перезапускается. Обычно это занимает 15–40 секунд.">
+            {% csrf_token %}
+            <div class="map-form-row">
+              <div class="field">
+                <label class="label" for="id_map">Новая карта</label>
+                <select class="input" id="id_map" name="map" required>
+                  {% for m in maps %}
+                    <option value="{{ m }}" {% if m == current_map %}selected{% endif %}>{{ m }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <button class="btn btn-primary" type="submit">Сменить карту и перезапустить</button>
+            </div>
+          </form>
+          <div class="help" style="margin-top: 12px;">
+            Карта запоминается для режима «{{ current_mode_label }}» — другие режимы сохраняют свои карты по умолчанию.
+            Для скрима смена карты сбрасывает текущий матч.
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="scrim-settings">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Скрим 5v5</h2>
+            <p class="card-sub">
+              Правила матча MatchZy.
+              {% if current_mode == 'scrim' %}Сейчас активен скрим — изменения применятся с перезапуском.{% else %}Сохранятся как настройки по умолчанию для следующего скрима.{% endif %}
+            </p>
+          </div>
+          {% if current_mode == 'scrim' %}
+            <span class="badge green">Активен</span>
+          {% else %}
+            <span class="badge gray">Не активен</span>
+          {% endif %}
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'settings_scrim' %}"
+                {% if current_mode == 'scrim' %}data-confirm="Сохранить настройки скрима и перезапустить сервер?" data-overlay-title="Сохраняем настройки скрима…" data-overlay-text="Скрим перезапускается. Обычно это занимает 15–40 секунд."{% endif %}>
+            {% csrf_token %}
+            <div class="switch-grid">
+              <label class="switch-item">
+                <input type="checkbox" name="knife_round" {% if scrim.knife_round %}checked{% endif %}>
+                <span>
+                  <span class="switch-title">Ножевой раунд</span>
+                  <span class="switch-desc">Knife-раунд перед началом матча. Выключи, если хотите начинать сразу с игры.</span>
+                </span>
+              </label>
+              <label class="switch-item">
+                <input type="checkbox" name="playout" {% if scrim.playout %}checked{% endif %}>
+                <span>
+                  <span class="switch-title">Playout</span>
+                  <span class="switch-desc">Доигрывать все раунды матча, даже если победитель уже определён.</span>
+                </span>
+              </label>
+              <label class="switch-item">
+                <input type="checkbox" name="damage_report" {% if scrim.damage_report %}checked{% endif %}>
+                <span>
+                  <span class="switch-title">Показ урона</span>
+                  <span class="switch-desc">Отчёт по нанесённому урону после каждого раунда.</span>
+                </span>
+              </label>
+              <div class="field" style="margin-bottom: 0;">
+                <label class="label" for="id_ready_required">Сколько ready нужно</label>
+                <input class="input" id="id_ready_required" type="number" name="ready_required" min="1" max="30" value="{{ scrim.ready_required }}" required>
+                <div class="help">Минимум игроков, которые должны нажать <span class="mono">.ready</span>. Для 5v5 — 10.</div>
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit">
+              {% if current_mode == 'scrim' %}Сохранить и перезапустить скрим{% else %}Сохранить настройки скрима{% endif %}
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card" id="bot-settings">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Боты в ванильных режимах</h2>
+            <p class="card-sub">Количество и сложность ботов для Casual, Competitive и Deathmatch. В тренировке и скриме боты управляются MatchZy (<span class="mono">.bot</span> / <span class="mono">.nobots</span>).</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="bot-grid">
+            {% for m in vanilla_modes %}
+              <form class="bot-card {% if m.is_current %}is-current{% endif %}" method="post" action="{% url 'settings_bots' %}"
+                    {% if m.is_current %}data-confirm="Сохранить настройки ботов для «{{ m.label }}» и перезапустить режим?" data-overlay-title="Сохраняем настройки ботов…" data-overlay-text="Режим «{{ m.label }}» перезапускается. Обычно это занимает 15–40 секунд."{% endif %}>
+                {% csrf_token %}
+                <input type="hidden" name="mode" value="{{ m.key }}">
+                <div class="bot-card-head">
+                  <div>
+                    <div class="bot-card-title">{{ m.label }}</div>
+                    <div class="bot-card-sub">{{ m.subtitle }} · карта {{ m.map|default:"—" }}</div>
+                  </div>
+                  {% if m.is_current %}
+                    <span class="badge orange">Активен</span>
+                  {% else %}
+                    <span class="badge gray">{{ m.key }}</span>
+                  {% endif %}
+                </div>
+                <div class="bot-fields">
+                  <div class="field">
+                    <label class="label" for="id_bot_quota_{{ m.key }}">Боты, шт.</label>
+                    <input class="input" id="id_bot_quota_{{ m.key }}" type="number" name="bot_quota" min="0" max="30" value="{{ m.bots.bot_quota }}" required>
+                  </div>
+                  <div class="field">
+                    <label class="label" for="id_bot_diff_{{ m.key }}">Сложность</label>
+                    <select class="input" id="id_bot_diff_{{ m.key }}" name="bot_difficulty">
+                      {% for value, label in difficulty_choices %}
+                        <option value="{{ value }}" {% if value == m.bots.bot_difficulty %}selected{% endif %}>{{ label }} ({{ value }})</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+                <button class="btn btn-primary btn-sm" type="submit">
+                  {% if m.is_current %}Сохранить и перезапустить{% else %}Сохранить{% endif %}
+                </button>
+              </form>
+            {% endfor %}
+          </div>
+          <div class="help" style="margin-top: 14px;">
+            Боты занимают слоты сервера (всего 30). <span class="mono">0</span> — без ботов. Для неактивного режима перезапуск не нужен:
+            настройки применятся при следующем переключении в него.
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Как это работает</h2>
+            <p class="card-sub">Коротко о применении настроек.</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="kv">
+            <div class="kv-row"><span class="kv-key">Карта</span><span class="kv-val">сохраняется в <span class="mono">mode.env</span> режима</span></div>
+            <div class="kv-row"><span class="kv-key">Скрим</span><span class="kv-val">пишется в <span class="mono">config_override.cfg</span></span></div>
+            <div class="kv-row"><span class="kv-key">Боты</span><span class="kv-val">пишутся в <span class="mono">server.cfg</span> режима</span></div>
+            <div class="kv-row"><span class="kv-key">Рестарт</span><span class="kv-val">только если режим активен</span></div>
+          </div>
+          <div class="help" style="margin-top: 12px;">
+            Все изменения записываются в журнал действий. Право «Настройки сервера» по умолчанию есть только у роли
+            «Администратор», но его можно выдать любому пользователю или роли в разделе «Пользователи».
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}2FA и профиль{% endblock %}
+{% block page_id %}profile{% endblock %}
+{% block topbar_title %}2FA / профиль{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Безопасность аккаунта</h1>
+      <p class="page-sub">Двухфакторная аутентификация (TOTP) и управление паролем.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{% url 'password_change' %}">Сменить пароль</a>
+      <a class="btn btn-ghost" href="{% url 'dashboard' %}">На дашборд</a>
+    </div>
+  </div>
+
+  <div class="profile-grid">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Двухфакторная аутентификация</h2>
+          <p class="card-sub">6-значный код из приложения-аутентификатора при каждом входе.</p>
+        </div>
+        {% if totp_enabled %}
+          <span class="badge green"><span class="dot green"></span> Включена</span>
+        {% else %}
+          <span class="badge gray"><span class="dot"></span> Не включена</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        {% if totp_enabled %}
+          <div class="flash success" style="margin-bottom: 16px;">
+            <span>2FA включена. При следующем входе панель попросит код из приложения.</span>
+          </div>
+          <p class="muted" style="margin-top: 0; font-size: 13px;">
+            Чтобы отключить 2FA, введите текущий код из приложения. Если потеряли доступ к приложению,
+            попросите администратора сбросить 2FA в разделе «Пользователи».
+          </p>
+          <form method="post" action="{% url 'totp' %}" style="max-width: 340px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="disable">
+            <div class="field">
+              <label class="label" for="id_disable_code">Код из приложения</label>
+              <input class="input" id="id_disable_code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10" required>
+            </div>
+            <button class="btn btn-danger" type="submit">Отключить 2FA</button>
+          </form>
+        {% else %}
+          <p class="muted" style="margin-top: 0; font-size: 13px;">
+            Отсканируйте QR-код в приложении-аутентификаторе (Google Authenticator, Aegis, 1Password, Bitwarden и т.п.),
+            затем введите 6-значный код ниже, чтобы включить защиту.
+          </p>
+          <div class="grid grid-2" style="align-items: start;">
+            <div class="qr-card">
+              <div class="qr-box" aria-label="QR-код для 2FA">{{ qr_svg|safe }}</div>
+              <div class="secret-code">
+                <span>{{ secret }}</span>
+                <button class="copy-btn" type="button" data-copy="{{ secret }}">Копировать</button>
+              </div>
+              <div class="help" style="text-align: center;">Если QR не сканируется, введите ключ вручную.</div>
+            </div>
+            <div>
+              <form method="post" action="{% url 'totp' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="enable">
+                <div class="field">
+                  <label class="label" for="id_enable_code">Код из приложения</label>
+                  <input class="input" id="id_enable_code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="10" required>
+                </div>
+                <button class="btn btn-primary" type="submit">Включить 2FA</button>
+              </form>
+              <form method="post" action="{% url 'totp' %}" style="margin-top: 12px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reset">
+                <button class="btn btn-ghost btn-sm" type="submit">Сгенерировать новый ключ</button>
+              </form>
+              <div class="help" style="margin-top: 12px;">
+                Ключ показывается только до включения 2FA. После включения храните доступ к приложению.
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Учётная запись</h2>
+            <p class="card-sub">Текущий пользователь панели.</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="kv">
+            <div class="kv-row"><span class="kv-key">Логин</span><span class="kv-val">{{ request.user.username }}</span></div>
+            <div class="kv-row"><span class="kv-key">Роль</span><span class="kv-val">{{ request.user.role_label }}</span></div>
+            <div class="kv-row"><span class="kv-key">2FA</span><span class="kv-val">{% if totp_enabled %}включена{% else %}выключена{% endif %}</span></div>
+            <div class="kv-row"><span class="kv-key">Последний вход</span><span class="kv-val">{{ request.user.last_login|date:"d.m.Y H:i"|default:"—" }}</span></div>
+          </div>
+          <div class="form-actions">
+            <a class="btn btn-ghost btn-sm" href="{% url 'password_change' %}">Сменить пароль</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

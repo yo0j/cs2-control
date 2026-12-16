@@ -1,0 +1,159 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}Панель{% endblock %} · CS2 Control</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9f1c'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='none' stroke='%230b0e13' stroke-width='2.2'/%3E%3Cpath d='M16 5v5M16 22v5M5 16h5M22 16h5' stroke='%230b0e13' stroke-width='2.2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body data-page="{% block page_id %}{% endblock %}">
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="{% url 'dashboard' %}">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="7"></circle>
+            <path d="M12 2v5M12 17v5M2 12h5M17 12h5"></path>
+            <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>CS2</strong>
+          <span>CONTROL</span>
+        </span>
+      </a>
+
+      <div class="server-chip">
+        <span class="dot orange pulse"></span>
+        <strong>{{ server_hostname }}</strong>
+        <small>{{ server_ip }}</small>
+      </div>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <div class="nav-section">Сервер</div>
+        {% if perms.server.view_dashboard %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+            <span>Обзор</span>
+          </a>
+        {% endif %}
+        {% if perms.server.manage_settings %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'settings_view' %}active{% endif %}" href="{% url 'settings_view' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2.2"></circle><circle cx="9" cy="17" r="2.2"></circle></svg>
+            <span>Настройки</span>
+          </a>
+        {% endif %}
+        {% if perms.server.use_rcon %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'rcon' %}active{% endif %}" href="{% url 'rcon' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><path d="M7 9l3 3-3 3M13 15h4"></path></svg>
+            <span>RCON-консоль</span>
+          </a>
+        {% endif %}
+        {% if perms.server.view_lineups %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'lineups' %}active{% endif %}" href="{% url 'lineups' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
+            <span>Раскатки</span>
+          </a>
+        {% endif %}
+        {% if perms.server.view_demos %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'demos' %}active{% endif %}" href="{% url 'demos' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"></rect><path d="M10 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="none"></path></svg>
+            <span>Демки</span>
+          </a>
+        {% endif %}
+        {% if perms.server.view_backups %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'backups' %}active{% endif %}" href="{% url 'backups' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4z"></path><path d="M4 7l2-3h12l2 3M9 12h6"></path></svg>
+            <span>Бэкапы</span>
+          </a>
+        {% endif %}
+
+        <div class="nav-section">Наблюдение</div>
+        {% if perms.server.view_logs %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'logs' %}active{% endif %}" href="{% url 'logs' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5z"></path><path d="M8 8h8M8 12h8M8 16h5"></path></svg>
+            <span>Логи</span>
+          </a>
+        {% endif %}
+        {% if perms.server.view_audit %}
+          <a class="nav-link {% if request.resolver_match.url_name == 'audit' %}active{% endif %}" href="{% url 'audit' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-2.8 8.2-7 10-4.2-1.8-7-5.5-7-10V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+            <span>Журнал действий</span>
+          </a>
+        {% endif %}
+
+        {% if perms.server.manage_users %}
+          <div class="nav-section">Администрирование</div>
+          <a class="nav-link {% if request.resolver_match.url_name == 'users_list' or request.resolver_match.url_name == 'user_create' or request.resolver_match.url_name == 'user_edit' %}active{% endif %}" href="{% url 'users_list' %}">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"></circle><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S13.9 16 14.5 19"></path><path d="M17 8v6M14 11h6"></path></svg>
+            <span>Пользователи</span>
+          </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="user-box">
+          <div class="avatar">{{ request.user.username|slice:":2" }}</div>
+          <div class="user-meta">
+            <span class="user-name">{{ request.user.username }}</span>
+            <span class="user-role">{{ request.user.role_label }}</span>
+          </div>
+        </div>
+        <div class="sidebar-actions">
+          <a class="btn btn-ghost btn-sm" href="{% url 'totp' %}">2FA / профиль</a>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="btn btn-ghost btn-sm" type="submit">Выйти</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebar-scrim"></div>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+        </button>
+        <div class="topbar-title">{% block topbar_title %}CS2 Control{% endblock %}</div>
+        <div class="topbar-right">
+          <a class="badge orange" href="{% url 'totp' %}">2FA</a>
+        </div>
+      </header>
+
+      <main class="content">
+        {% if messages %}
+          <div class="flashes" aria-live="polite">
+            {% for message in messages %}
+              <div class="flash {{ message.tags|default:'info' }}">
+                <span>{{ message }}</span>
+                <button class="flash-close" type="button" aria-label="Закрыть">&times;</button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <span>{{ panel_name }} v{{ panel_version }}</span>
+        <span class="mono">LAN only · {{ server_ip }}</span>
+      </footer>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay" aria-hidden="true">
+    <div class="overlay-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <h2 class="overlay-title" data-overlay-title>Переключаем режим…</h2>
+      <p class="overlay-text" data-overlay-text>Сервер будет перезапущен. Это обычно занимает 15–40 секунд.</p>
+    </div>
+  </div>
+
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

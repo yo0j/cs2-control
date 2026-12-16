@@ -1,0 +1,19 @@
+[Unit]
+Description=CS2 Control Host Helper
+After=network.target cs2.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=__CONFIG_DIR__/helper.env
+ExecStart=/usr/bin/python3 /usr/local/lib/cs2-control/helper.py
+# NOTE: no RuntimeDirectory here. systemd would delete and recreate the
+# runtime directory on every restart, leaving the Docker bind mount pointing
+# at the old directory inode and the socket invisible to the web container.
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

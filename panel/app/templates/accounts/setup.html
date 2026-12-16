@@ -1,0 +1,35 @@
+{% extends "accounts/auth_base.html" %}
+{% block title %}Первый запуск{% endblock %}
+{% block content %}
+  <h1 class="auth-title">Первый запуск</h1>
+  <p class="auth-sub">Создайте учётную запись администратора. Токен установки напечатан установщиком.</p>
+
+  {% if disabled %}
+    <div class="auth-error" role="alert">
+      Мастер первого запуска отключён: не задан токен установки. Создайте администратора командой
+      <span class="mono">sudo cs2-control admin create</span>.
+    </div>
+  {% else %}
+    {% if error %}
+      <div class="auth-error" role="alert">{{ error }}</div>
+    {% endif %}
+    <form method="post" action="{% url 'setup' %}" novalidate autocomplete="off">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="auth-error">{{ form.non_field_errors }}</div>
+      {% endif %}
+      {% for field in form %}
+        <div class="field">
+          <label class="label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<ul class="errors">{{ field.errors }}</ul>{% endif %}
+        </div>
+      {% endfor %}
+      <button class="btn btn-primary btn-block" type="submit">Создать администратора и войти</button>
+    </form>
+  {% endif %}
+  <div class="auth-foot">
+    <span>{{ panel_name }} v{{ panel_version }}</span>
+    <span class="mono">{{ server_hostname }}</span>
+  </div>
+{% endblock %}

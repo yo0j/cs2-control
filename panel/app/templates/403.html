@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Доступ запрещён · CS2 Control</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="auth-page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"></circle><path d="M12 2v5M12 17v5M2 12h5M17 12h5"></path><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"></circle></svg>
+        </span>
+        <span class="brand-text"><strong>CS2</strong><span>CONTROL</span></span>
+      </div>
+      <h1 class="auth-title">403 · Доступ запрещён</h1>
+      <p class="auth-sub">У вашей учётной записи нет прав на это действие. Обратитесь к администратору панели.</p>
+      <div class="form-actions">
+        <a class="btn btn-primary" href="/">На дашборд</a>
+        <a class="btn btn-ghost" href="/login/">Войти другим пользователем</a>
+      </div>
+    </div>
+    <div class="auth-tip">{{ server_hostname }} · {{ panel_name }}</div>
+  </div>
+</body>
+</html>

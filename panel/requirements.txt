@@ -1,0 +1,5 @@
+Django>=5.2,<5.3
+gunicorn>=23.0,<24
+whitenoise>=6.8,<7
+pyotp>=2.9,<3
+segno>=1.6,<2

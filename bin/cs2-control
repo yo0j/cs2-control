@@ -1,0 +1,314 @@
+#!/bin/bash
+# CS2 Control — unified management CLI.
+set -uo pipefail
+
+CONFIG_FILE="${CS2_CONTROL_CONFIG:-/etc/cs2-control/config.env}"
+if [ -r "$CONFIG_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONFIG_FILE"
+fi
+
+CS2_ROOT="${CS2_ROOT:-/srv/cs2-control}"
+CS2_HOME="${CS2_HOME:-$CS2_ROOT/home}"
+SERVER_DIR="${CS2_SERVER_DIR:-$CS2_ROOT/cs2-dedicated}"
+MODES_DIR="${CS2_MODES_DIR:-$CS2_ROOT/modes}"
+BACKUP_DIR="${CS2_BACKUPS_DIR:-$CS2_ROOT/backups}"
+PANEL_DATA_DIR="${CS2_PANEL_DATA_DIR:-$CS2_ROOT/panel-data}"
+PANEL_DIR="${CS2_PANEL_DIR:-/opt/cs2-control/panel}"
+CONFIG_DIR="${CS2_CONFIG_DIR:-/etc/cs2-control}"
+LOG_DIR="${CS2_LOG_DIR:-/var/log/cs2-control}"
+RUNTIME_DIR="${CS2_RUNTIME_DIR:-/run/cs2-control}"
+SERVICE="${CS2_SYSTEMD_SERVICE:-cs2}"
+SERVICE_HELPER="${CS2_HELPER_SERVICE:-cs2-control-helper}"
+PANEL_URL="${CS2_PANEL_URL:-https://127.0.0.1:8443}"
+PANEL_BIND_IP="${CS2_PANEL_BIND_IP:-127.0.0.1}"
+PANEL_HTTPS_PORT="${CS2_PANEL_HTTPS_PORT:-8443}"
+VERSION="${CS2_CONTROL_VERSION:-0.1.0}"
+UPDATE_LOG="$LOG_DIR/update.log"
+
+usage() {
+    cat <<EOF
+CS2 Control v$VERSION
+
+Usage: sudo cs2-control <command> [args]
+
+  status                     сервис, режим, контейнеры, URL панели
+  doctor                     самодиагностика установки
+  setup-url                  ссылка первого запуска панели с токеном
+  mode [list|status|<mode>]  переключение режимов (practice/scrim/competitive/casual/deathmatch)
+  update                     обновить CS2 (пропустит, если есть игроки)
+  backup                     создать бэкап конфигов, режимов и БД панели
+  backups                    список бэкапов
+  logs [service|update|panel]  логи (по умолчанию service)
+  panel-up|panel-down|panel-restart|panel-logs|panel-update
+  admin create|reset [user]  создать администратора / сменить пароль
+  uninstall [--purge] [-y]   удалить CS2 Control (--purge удалить и данные CS2)
+  version | help
+EOF
+}
+
+need_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "cs2-control: команда требует root (запусти через sudo)" >&2
+        exit 1
+    fi
+}
+
+have_docker() {
+    command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1
+}
+
+compose() {
+    if ! have_docker; then
+        echo "cs2-control: docker compose не найден" >&2
+        return 1
+    fi
+    (cd "$PANEL_DIR" && docker compose "$@")
+}
+
+cmd_status() {
+    echo "CS2 Control v$VERSION"
+    echo "  Config:   $CONFIG_FILE"
+    echo "  Mode:     $(cat "$CONFIG_DIR/current_mode" 2>/dev/null || echo unknown)"
+    echo "  Service:  $(systemctl is-active "$SERVICE" 2>/dev/null || true)"
+    echo "  Helper:   $(systemctl is-active "$SERVICE_HELPER" 2>/dev/null || true)"
+    echo "  Panel:    $PANEL_URL"
+    if command -v cs2-mode >/dev/null 2>&1; then
+        echo
+        cs2-mode status 2>/dev/null || true
+    fi
+    if have_docker; then
+        echo
+        compose ps 2>/dev/null || true
+    fi
+}
+
+_pass=0
+_warn=0
+_fail=0
+ok()   { printf '  [ OK ]   %s\n' "$1"; _pass=$((_pass + 1)); }
+warn() { printf '  [WARN]   %s\n' "$1"; _warn=$((_warn + 1)); }
+fail() { printf '  [FAIL]   %s\n' "$1"; _fail=$((_fail + 1)); }
+
+cmd_doctor() {
+    _pass=0; _warn=0; _fail=0
+    echo "CS2 Control doctor (v$VERSION)"
+    echo
+    echo "Файлы и права:"
+    for f in "$CONFIG_FILE" "$CONFIG_DIR/rcon.env" "$CONFIG_DIR/helper.env" "$CONFIG_DIR/mode.env" "$CONFIG_DIR/current_mode"; do
+        if [ -r "$f" ]; then ok "$f"; else fail "нет файла $f"; fi
+    done
+    if [ -f "$CONFIG_DIR/rcon.env" ]; then
+        perm=$(stat -c '%a' "$CONFIG_DIR/rcon.env")
+        if [ "$perm" = "600" ] || [ "$perm" = "640" ]; then ok "rcon.env права $perm"; else warn "rcon.env права $perm (ожидается 600/640)"; fi
+    fi
+    if [ -f "$RUNTIME_DIR/helper.sock" ]; then ok "helper socket $RUNTIME_DIR/helper.sock"; else fail "нет helper socket $RUNTIME_DIR/helper.sock"; fi
+    echo
+    echo "Сервисы:"
+    if systemctl is-active --quiet "$SERVICE"; then ok "cs2 сервис активен"; else fail "cs2 сервис не активен"; fi
+    if systemctl is-active --quiet "$SERVICE_HELPER"; then ok "cs2-control-helper активен"; else fail "cs2-control-helper не активен"; fi
+    if systemctl is-active --quiet cs2-update.timer 2>/dev/null; then ok "таймер cs2-update активен"; else warn "таймер cs2-update не активен"; fi
+    if command -v cs2-rcon >/dev/null 2>&1; then
+        if cs2-rcon status >/dev/null 2>&1; then ok "RCON отвечает"; else fail "RCON не отвечает"; fi
+    else
+        fail "cs2-rcon не установлен"
+    fi
+    if command -v cs2-mode >/dev/null 2>&1; then
+        if cs2-mode status 2>/dev/null | grep -q 'Server:  ' && ! cs2-mode status 2>/dev/null | grep -q 'not responding'; then
+            ok "A2S отвечает ($(cat "$CONFIG_DIR/current_mode" 2>/dev/null || echo '?'))"
+        else
+            fail "A2S не отвечает"
+        fi
+    fi
+    echo
+    echo "Панель:"
+    if have_docker; then
+        if compose ps --status running --format '{{.Service}}' 2>/dev/null | grep -q '^web$'; then ok "web контейнер запущен"; else fail "web контейнер не запущен"; fi
+        if compose ps --status running --format '{{.Service}}' 2>/dev/null | grep -q '^caddy$'; then ok "caddy контейнер запущен"; else fail "caddy контейнер не запущен"; fi
+    else
+        fail "docker compose недоступен"
+    fi
+    code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 5 "https://$PANEL_BIND_IP:$PANEL_HTTPS_PORT/login/" 2>/dev/null || true)
+    if [ "$code" = "200" ] || [ "$code" = "302" ]; then ok "HTTPS панели отвечает ($code)"; else fail "HTTPS панели не отвечает (код ${code:-нет})"; fi
+    if [ -d "$PANEL_DATA_DIR" ] && [ -f "$PANEL_DATA_DIR/db.sqlite3" ]; then ok "БД панели найдена"; else warn "БД панели ещё не создана (web запускался?)"; fi
+    echo
+    echo "Ресурсы:"
+    if [ -d "$SERVER_DIR" ]; then ok "CS2 сервер установлен ($SERVER_DIR)"; else fail "нет $SERVER_DIR"; fi
+    free_gb=$(df -BG --output=avail "$CS2_ROOT" 2>/dev/null | tail -1 | tr -dc '0-9')
+    if [ -n "${free_gb:-}" ]; then
+        if [ "$free_gb" -ge 15 ]; then ok "свободно на диске: ${free_gb} ГБ"; else warn "мало места: ${free_gb} ГБ"; fi
+    else
+        warn "не удалось определить свободное место"
+    fi
+    if cv=$(cs2-rcon "css_plugins list" 2>/dev/null); then
+        if printf '%s' "$cv" | grep -q 'NadeLauncher\|MatchZy'; then ok "плагины CSSharp загружены"; else warn "плагины CSSharp не загружены (ванильный режим?)"; fi
+    fi
+    echo
+    echo "Итог: OK=$_pass WARN=$_warn FAIL=$_fail"
+    [ "$_fail" -eq 0 ]
+}
+
+cmd_setup_url() {
+    token=$(grep -E '^PANEL_SETUP_TOKEN=' "$CONFIG_DIR/panel.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"' || true)
+    if [ -z "$token" ]; then
+        echo "Токен установки не найден в $CONFIG_DIR/panel.env" >&2
+        exit 1
+    fi
+    if [ -f "$PANEL_DATA_DIR/db.sqlite3" ] && compose exec -T web python manage.py shell -c "from accounts.models import User; import sys; sys.exit(0 if User.objects.exists() else 1)" >/dev/null 2>&1; then
+        echo "Панель уже настроена (пользователи есть). Вход: $PANEL_URL/login/"
+        return 0
+    fi
+    echo "$PANEL_URL/setup/?token=$token"
+}
+
+cmd_update() {
+    need_root
+    if ! command -v cs2-update >/dev/null 2>&1; then
+        echo "cs2-update не установлен" >&2
+        exit 1
+    fi
+    local before=0
+    [ -f "$UPDATE_LOG" ] && before=$(wc -l < "$UPDATE_LOG")
+    cs2-update || true
+    echo "--- $UPDATE_LOG ---"
+    if [ -f "$UPDATE_LOG" ]; then
+        tail -n +"$((before + 1))" "$UPDATE_LOG" | tail -n 60
+    fi
+}
+
+cmd_backup() {
+    need_root
+    mkdir -p "$BACKUP_DIR"
+    chmod 2750 "$BACKUP_DIR" 2>/dev/null || true
+    umask 027
+    local stamp csgo
+    stamp=$(date +%F-%H%M%S)
+    csgo="$SERVER_DIR/game/csgo"
+    if [ -d "$csgo/cfg" ]; then
+        tar czf "$BACKUP_DIR/cs2-config-$stamp.tar.gz" \
+            -C "$csgo" cfg addons/counterstrikesharp/configs \
+            addons/counterstrikesharp/plugins/NadeLauncher/data gameinfo.gi 2>/dev/null || true
+        ls -1t "$BACKUP_DIR"/cs2-config-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+        echo "Создан: $BACKUP_DIR/cs2-config-$stamp.tar.gz"
+    fi
+    if [ -d "$MODES_DIR" ]; then
+        tar czf "$BACKUP_DIR/cs2-modes-$stamp.tar.gz" -C "$(dirname "$MODES_DIR")" "$(basename "$MODES_DIR")" 2>/dev/null || true
+        ls -1t "$BACKUP_DIR"/cs2-modes-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+        echo "Создан: $BACKUP_DIR/cs2-modes-$stamp.tar.gz"
+    fi
+    if [ -f "$PANEL_DATA_DIR/db.sqlite3" ]; then
+        python3 - "$PANEL_DATA_DIR/db.sqlite3" "$BACKUP_DIR/cs2-panel-$stamp.sqlite3" <<'PY' || cp "$PANEL_DATA_DIR/db.sqlite3" "$BACKUP_DIR/cs2-panel-$stamp.sqlite3"
+import sqlite3, sys
+src, dst = sys.argv[1], sys.argv[2]
+with sqlite3.connect(src) as a, sqlite3.connect(dst) as b:
+    a.backup(b)
+PY
+        echo "Создан: $BACKUP_DIR/cs2-panel-$stamp.sqlite3"
+        ls -1t "$BACKUP_DIR"/cs2-panel-*.sqlite3 2>/dev/null | tail -n +11 | xargs -r rm -f
+    fi
+}
+
+cmd_backups() {
+    if [ ! -d "$BACKUP_DIR" ]; then
+        echo "Бэкапов нет ($BACKUP_DIR отсутствует)"
+        return 0
+    fi
+    ls -lh "$BACKUP_DIR" 2>/dev/null | sed '1d' | awk '{print $5"\t"$6" "$7" "$8"\t"$9}'
+}
+
+cmd_logs() {
+    case "${1:-service}" in
+        service) journalctl -u "$SERVICE" -n 200 --no-pager -f ;;
+        update) tail -n 200 -f "$UPDATE_LOG" ;;
+        panel) compose logs --tail 100 -f ;;
+        *) echo "logs [service|update|panel]" >&2; exit 1 ;;
+    esac
+}
+
+cmd_admin() {
+    need_root
+    local action="${1:-}" user="${2:-}"
+    case "$action" in
+        create)
+            compose exec web python manage.py createsuperuser
+            ;;
+        reset)
+            if [ -z "$user" ]; then echo "Использование: cs2-control admin reset <username>" >&2; exit 1; fi
+            compose exec web python manage.py changepassword "$user"
+            ;;
+        *)
+            echo "Использование: cs2-control admin create | admin reset <username>" >&2
+            exit 1
+            ;;
+    esac
+}
+
+cmd_uninstall() {
+    need_root
+    local purge=0 yes=0
+    shift || true
+    for arg in "$@"; do
+        case "$arg" in
+            --purge) purge=1 ;;
+            -y|--yes) yes=1 ;;
+            *) echo "Неизвестный аргумент: $arg" >&2; exit 1 ;;
+        esac
+    done
+    echo "Будут удалены: сервисы cs2/$SERVICE_HELPER, скрипты, /opt/cs2-control, $CONFIG_DIR"
+    [ "$purge" -eq 1 ] && echo "И --purge: данные CS2 в $CS2_ROOT будут УДАЛЕНЫ!"
+    if [ "$yes" -ne 1 ]; then
+        read -r -p "Продолжить? [y/N] " answer
+        case "$answer" in y|Y|yes|YES) ;; *) echo "Отменено."; exit 0 ;; esac
+    fi
+    systemctl disable --now cs2-update.timer 2>/dev/null || true
+    systemctl disable --now "$SERVICE" 2>/dev/null || true
+    systemctl disable --now "$SERVICE_HELPER" 2>/dev/null || true
+    systemctl stop cs2-update.service 2>/dev/null || true
+    echo "Останавливаю панель..."
+    if have_docker && [ -f "$PANEL_DIR/docker-compose.yml" ]; then
+        compose down --remove-orphans 2>/dev/null || true
+        (cd "$PANEL_DIR" && docker image rm cs2-control-web:local 2>/dev/null) || true
+    fi
+    rm -f /etc/systemd/system/cs2.service /etc/systemd/system/cs2-control-helper.service \
+          /etc/systemd/system/cs2-update.service /etc/systemd/system/cs2-update.timer
+    systemctl daemon-reload 2>/dev/null || true
+    rm -f /usr/local/bin/cs2-control /usr/local/bin/cs2-mode /usr/local/bin/cs2-update /usr/local/bin/cs2-rcon
+    rm -rf /usr/local/lib/cs2-control /opt/cs2-control "$CONFIG_DIR"
+    if [ "$purge" -eq 1 ]; then
+        rm -rf "$CS2_ROOT"
+        echo "Данные удалены: $CS2_ROOT"
+    else
+        echo "Данные сохранены: $CS2_ROOT (удали вручную, если нужно)"
+    fi
+    echo "CS2 Control удалён."
+}
+
+if [ $# -lt 1 ]; then
+    usage
+    exit 1
+fi
+
+cmd="$1"
+shift || true
+case "$cmd" in
+    -h|--help|help) usage ;;
+    version|--version) echo "cs2-control $VERSION" ;;
+    status) cmd_status ;;
+    doctor) need_root; cmd_doctor ;;
+    setup-url) cmd_setup_url ;;
+    mode)
+        if [ $# -lt 1 ]; then cs2-mode status; else need_root; cs2-mode "$@"; fi
+        ;;
+    update) cmd_update ;;
+    backup) cmd_backup ;;
+    backups) cmd_backups ;;
+    logs) cmd_logs "$@" ;;
+    panel-up) need_root; compose up -d ;;
+    panel-down) need_root; compose down ;;
+    panel-restart) need_root; compose restart ;;
+    panel-logs) compose logs --tail 100 -f ;;
+    panel-update) need_root; compose up -d --build ;;
+    admin) cmd_admin "$@" ;;
+    uninstall) cmd_uninstall "$@" ;;
+    *) echo "Неизвестная команда: $cmd" >&2; usage >&2; exit 1 ;;
+esac

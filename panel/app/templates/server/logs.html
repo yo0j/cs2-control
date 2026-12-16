@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Логи{% endblock %}
+{% block page_id %}logs{% endblock %}
+{% block topbar_title %}Логи сервера{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Логи сервера</h1>
+      <p class="page-sub">Журнал systemd-сервиса <span class="mono">cs2</span> и лог автообновлений. Только чтение.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="?source={{ source }}&amp;lines={{ lines }}">Обновить</a>
+      <button class="btn btn-ghost" type="button" data-copy-target="#log-output">Копировать</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="segmented" role="tablist" aria-label="Источник логов">
+        <a class="seg-btn {% if source == 'journal' %}active{% endif %}" href="?source=journal&amp;lines={{ lines }}">Журнал сервиса</a>
+        <a class="seg-btn {% if source == 'update' %}active{% endif %}" href="?source=update&amp;lines={{ lines }}">Лог обновлений</a>
+      </div>
+      <div class="segmented" aria-label="Количество строк">
+        {% for n in line_options %}
+          <a class="seg-btn {% if lines == n %}active{% endif %}" href="?source={{ source }}&amp;lines={{ n }}">{{ n }} строк</a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card-body">
+      {% if error %}
+        <div class="flash error"><span>{{ error }}</span></div>
+      {% else %}
+        <pre class="console-output" id="log-output">{{ text }}</pre>
+      {% endif %}
+      <div class="help" style="margin-top: 12px;">
+        {% if source == 'journal' %}Источник: <span class="mono">journalctl -u cs2</span> · последние {{ lines }} строк.{% else %}Источник: <span class="mono">/var/log/cs2-update.log</span> · последние {{ lines }} строк.{% endif %}
+      </div>
+    </div>
+  </div>
+{% endblock %}

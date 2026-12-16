@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Бэкапы{% endblock %}
+{% block page_id %}backups{% endblock %}
+{% block topbar_title %}Бэкапы{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Бэкапы конфигов</h1>
+      <p class="page-sub">Архивы, которые создаёт скрипт обновлений и режимов. Скачивание только для чтения.</p>
+    </div>
+    <div class="page-actions">
+      <span class="badge orange">Архивов: {{ items|length }}</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body">
+      {% if items %}
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Архив</th>
+                <th>Размер</th>
+                <th>Дата</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in items %}
+                <tr>
+                  <td class="mono" style="font-size: 12px; word-break: break-all;">{{ item.name }}</td>
+                  <td class="mono muted">{{ item.size|filesizeformat }}</td>
+                  <td class="mono muted">{{ item.mtime|date:"d.m.Y H:i" }}</td>
+                  <td class="actions">
+                    <a class="btn btn-ghost btn-sm" href="{% url 'download_backup' item.name %}">Скачать</a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty">
+          <strong>Бэкапов пока нет</strong>
+          <span>Архивы создаются автоматически перед обновлением CS2 и хранятся в <span class="mono">/srv/cs2-control/backups/</span>.</span>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

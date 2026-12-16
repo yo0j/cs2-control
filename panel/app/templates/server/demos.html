@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Демки{% endblock %}
+{% block page_id %}demos{% endblock %}
+{% block topbar_title %}Демки{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Записанные демки</h1>
+      <p class="page-sub">Файлы из папки MatchZy. Скачивание доступно только для чтения.</p>
+    </div>
+    <div class="page-actions">
+      <span class="badge orange">Файлов: {{ items|length }}</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body">
+      {% if items %}
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Файл</th>
+                <th>Размер</th>
+                <th>Изменён</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in items %}
+                <tr>
+                  <td class="mono" style="font-size: 12px; word-break: break-all;">{{ item.name }}</td>
+                  <td class="mono muted">{{ item.size|filesizeformat }}</td>
+                  <td class="mono muted">{{ item.mtime|date:"d.m.Y H:i" }}</td>
+                  <td class="actions">
+                    <a class="btn btn-ghost btn-sm" href="{% url 'download_demo' item.name %}">Скачать</a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty">
+          <strong>Демок пока нет</strong>
+          <span>Они появятся здесь после записанных матчей и тренировок в папке <span class="mono">csgo/MatchZy/</span>.</span>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

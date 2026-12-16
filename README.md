@@ -1,0 +1,192 @@
+# CS2 Control
+
+**Коробочное решение «CS2 dedicated server + веб-панель» для команды.**
+Одна команда на чистой Ubuntu/Debian — и получаете готовый сервер с режимами
+тренировки, скримов, Competitive, Casual и Deathmatch, каталогом раскаток,
+демками, RCON, бэкапами и управлением пользователями.
+
+Версия: `0.1.0` (см. `VERSION`, `CHANGELOG.md`).
+
+> English: CS2 Control is an opinionated all-in-one installer and web panel for
+> a private team CS2 server (Ubuntu/Debian x86_64, systemd, Docker for panel).
+> Features: practice/scrim/competitive/casual/deathmatch modes, MatchZy +
+> NadeLauncher grenade lineups, RCON allowlist, demos, backups, logs, RBAC,
+> optional TOTP 2FA, first-run setup token. See `INSTALL.md` and `--help`.
+
+---
+
+## Быстрый старт
+
+Требования: Ubuntu 24.04/26.04 (или Debian 12/13) x86_64, systemd, root/sudo,
+~90 ГБ свободного диска для CS2 (~71 ГБ) + запас, 8+ ГБ RAM (минимум 4 ГБ),
+Docker с Compose v2 (установщик может поставить `docker.io` + compose plugin
+с флагом `--install-docker`).
+
+```bash
+sudo ./install.sh
+```
+
+Неинтерактивно:
+
+```bash
+sudo ./install.sh --yes --server-name "My Team" --admin-steamid 76561198072184092
+```
+
+Проверка без изменений:
+
+```bash
+./install.sh --dry-run --yes
+```
+
+Установщик:
+
+1. проверяет ОС, архитектуру, systemd, диск, RAM, порты и Docker;
+2. создаёт системных пользователей `cs2` и `cs2panel`, каталоги в
+   `/srv/cs2-control`, `/etc/cs2-control`, `/var/log/cs2-control`;
+3. ставит SteamCMD и CS2 dedicated server (`app_update 730`);
+4. ставит Metamod 2.0.0-git1494, MatchZy 0.9.3 (with CSSharp) и
+   NadeLauncher 1.0.3 — с проверкой SHA256;
+5. рендерит 5 режимов (`practice`, `scrim`, `competitive`, `casual`, `deathmatch`)
+   с вашими именем/паролями/картой;
+6. ставит `cs2-mode`, `cs2-update`, `cs2-rcon`, `cs2-control`, host-helper и
+   systemd-юниты (`cs2.service`, `cs2-control-helper.service`,
+   `cs2-update.timer`);
+7. собирает и запускает панель в Docker (web + Caddy) на LAN IP, выпускает
+   self-signed сертификат, настраивает ufw;
+8. запускает сервер в выбранном режиме и печатает ссылку первого запуска
+   `/setup/?token=...` и пароль сервера.
+
+После установки откройте напечатанный URL, создайте администратора (логин,
+пароль) — и панель готова. При повторном запуске установщика существующие
+секреты, пользователи, раскатки и БД сохраняются.
+
+## Возможности
+
+- **5 режимов:** тренировка (MatchZy practice + NadeLauncher), скрим 5v5
+  (MatchZy match mode), ванильные Competitive / Casual / Deathmatch.
+  Переключение — из панели или `sudo cs2-control mode <mode>`.
+- **Панель:** дашборд (A2S, CPU/RAM/диск, плагины), live-список игроков,
+  кик/бан/объявления, RCON-консоль с allowlist, каталог раскаток NadeLauncher
+  и MatchZy, демки, бэкапы, логи, журнал действий.
+- **Настройки (`/settings/`):** карта для текущего режима, правила скрима
+  (ножевой раунд, playout, минимум ready, показ урона), боты в ванильных
+  режимах (количество 0–30, сложность 0–3).
+- **Пользователи и права:** роли Администратор / Оператор / Наблюдатель /
+  Настраиваемый + точечные права; временные пароли с обязательной сменой;
+  блокировка после 5 неудачных входов; опциональная 2FA (TOTP).
+- **Безопасность по умолчанию:** панель только в LAN (ufw + bind на LAN IP),
+  self-signed сертификат с SAN, RCON-пароль только на хосте (helper), веб-контейнер
+  без root/docker.sock/read-only rootfs, helper с allowlist действий и RCON.
+- **Обслуживание:** `cs2-update` (SteamCMD, бэкапы, проверка игроков),
+  еженедельный таймер, бэкапы конфигов/режимов/БД, `doctor`.
+- **CLI:** `cs2-control status|doctor|mode|update|backup|backups|logs|panel-*|admin|uninstall`.
+
+## Архитектура
+
+```text
+Браузер в LAN
+  │ https://<LAN_IP>:8443  (http :8080 → редирект)
+Caddy (Docker) ── reverse_proxy ── Django + Gunicorn (Docker, uid cs2panel,
+                                     read-only rootfs, SQLite в /srv/.../panel-data)
+                                         │ unix-socket /run/cs2-control/helper.sock
+                                    host-helper (systemd, root, allowlist)
+                                         ├─ systemctl status/restart cs2
+                                         ├─ cs2-mode (5 режимов)
+                                         ├─ RCON (allowlist; пароль на хосте)
+                                         ├─ метрики хоста / journalctl
+                                         └─ настройки (карта, скрим, боты)
+CS2 dedicated server (systemd, пользователь cs2, /srv/cs2-control/cs2-dedicated)
+```
+
+Каталоги по умолчанию:
+
+| Что | Путь |
+|---|---|
+| Данные CS2 | `/srv/cs2-control` (`cs2-dedicated`, `steamcmd`, `home`, `modes`, `backups`, `panel-data`) |
+| Конфиги | `/etc/cs2-control` (`config.env`, `panel.env`, `rcon.env`, `helper.env`, `mode.env`, `current_mode`) |
+| Панель (compose, Caddy, сертификат) | `/opt/cs2-control/panel` |
+| Логи | `/var/log/cs2-control` (`install.log`, `update.log`) |
+| CLI | `/usr/local/bin/cs2-control`, `cs2-mode`, `cs2-update`, `cs2-rcon` |
+| Helper | `/usr/local/lib/cs2-control/helper.py`, systemd `cs2-control-helper` |
+
+## CLI
+
+```bash
+sudo cs2-control status
+sudo cs2-control doctor
+sudo cs2-control setup-url
+sudo cs2-control mode status
+sudo cs2-control mode scrim
+sudo cs2-control update
+sudo cs2-control backup
+sudo cs2-control backups
+sudo cs2-control logs service|update|panel
+sudo cs2-control panel-up|panel-down|panel-restart|panel-update|panel-logs
+sudo cs2-control admin create
+sudo cs2-control admin reset <username>
+sudo cs2-control uninstall [--purge] [-y]
+```
+
+## Сертификат и HTTPS
+
+Установщик создаёт self-signed сертификат с SAN `IP:<LAN_IP>`, `IP:127.0.0.1`,
+`DNS:<hostname>`, `DNS:localhost` и кладёт его копию в
+`/opt/cs2-control/panel/cs2-control-ca.crt`. Чтобы браузер не показывал
+предупреждение, установите этот файл как доверенный корневой сертификат на
+устройствах (или нажмите «Дополнительно → Перейти»).
+
+## Безопасность
+
+- Панель слушает только LAN IP; порты панели **не пробрасывать** на роутере.
+- Наружу для игры нужны только `27015/tcp+udp` и `27020/udp`.
+- RCON-пароль хранится в `/etc/cs2-control/rcon.env` (0600 root) и не попадает
+  в веб-контейнер; RCON-команды проходят allowlist helper.
+- Пароль сервера и токен установки находятся в `/etc/cs2-control/panel.env`
+  (0600 root) и передаются веб-контейнеру через env.
+- Веб-контейнер работает от `cs2panel`, rootfs read-only, без `docker.sock`.
+- Helper слушает unix-сокет `root:cs2panel 0660`; группа `cs2` (игровой процесс)
+  доступа к сокету не имеет.
+- `manage_settings` по умолчанию только у роли «Администратор»; можно выдать
+  вручную любому пользователю в разделе «Пользователи».
+
+## Документация
+
+- [`INSTALL.md`](INSTALL.md) — подробная установка, параметры, обновление, удаление.
+- [`CHANGELOG.md`](CHANGELOG.md) — изменения версий.
+- [`NOTICE.md`](NOTICE.md) — сторонние компоненты и лицензии.
+- `docs/` — заметки по разработке.
+
+## Разработка
+
+```bash
+# Проверка Python/Django
+cd panel
+docker build -t cs2-control-web:local .
+# (для проверки без установки можно переиспользовать любой Django-образ)
+```
+
+Структура репозитория:
+
+```text
+cs2-control/
+├── install.sh                 # установщик
+├── VERSION
+├── bin/                       # cs2-control, cs2-mode, cs2-update, cs2-rcon
+├── host/helper.py             # root helper (env-driven)
+├── host/systemd/*.in|service|timer
+├── modes/                     # шаблоны режимов с __PLACEHOLDER__
+├── panel/                     # Dockerfile, compose, Caddyfile.template, Django app
+├── docs/
+├── README.md, INSTALL.md, CHANGELOG.md, LICENSE, NOTICE.md
+```
+
+## Ограничения 0.1.0
+
+- Только Ubuntu/Debian x86_64 с systemd; Windows/OpenWrt/macOS не поддерживаются.
+- Публичный доступ с Let's Encrypt не автоматизирован (LAN + self-signed).
+- Образ панели собирается локально; публикация в GHCR и обновление панели
+  одной командой — следующий шаг.
+- Автообновление плагинов не реализовано; после обновления CS2 проверяйте
+  совместимость CSSharp/MatchZy/NadeLauncher (см. `cs2-control doctor`).
+- Каталог раскаток в панели только для чтения; создание/правка — в игре.
+- Единственный сервер на установку (мультисерверность не заложена).

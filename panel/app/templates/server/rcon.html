@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}RCON-консоль{% endblock %}
+{% block page_id %}rcon{% endblock %}
+{% block topbar_title %}RCON-консоль{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">RCON-консоль</h1>
+      <p class="page-sub">Только разрешённые команды из allowlist. Каждая команда записывается в журнал действий.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{% url 'dashboard' %}">← На дашборд</a>
+    </div>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Терминал</h2>
+          <p class="card-sub">Команда отправляется на сервер <span class="mono">{{ server_ip }}:{{ server_port }}</span>.</p>
+        </div>
+        <span class="badge orange">RCON</span>
+      </div>
+      <div class="card-body">
+        <form method="post" class="console-form" id="rcon-form" autocomplete="off">
+          {% csrf_token %}
+          <span class="console-prompt">rcon@{{ server_hostname }} ~ $</span>
+          <input class="input" id="rcon-command" type="text" name="command" value="{{ command }}" placeholder="status" maxlength="300" autofocus required>
+          <button class="btn btn-primary" type="submit">Выполнить</button>
+        </form>
+        <div class="quick-grid" aria-label="Быстрые команды">
+          {% for cmd, label in quick_commands %}
+            <button class="quick-btn" type="button" data-command="{{ cmd }}" title="{{ label }}">{{ cmd }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    {% if error %}
+      <div class="flash error"><span>{{ error }}</span></div>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Вывод</h2>
+          <p class="card-sub">{% if command %}Команда: <span class="mono">{{ command }}</span>{% else %}Результат последней команды появится здесь.{% endif %}</p>
+        </div>
+        {% if output is not None %}
+          <button class="copy-btn" type="button" data-copy-target="#rcon-output">Копировать вывод</button>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        {% if output is not None %}
+          <pre class="console-output" id="rcon-output">{{ output }}</pre>
+        {% elif not error %}
+          <div class="empty">
+            <strong>Готово к работе</strong>
+            <span>Введите команду или нажмите на быструю кнопку. Например, <span class="mono">status</span> или <span class="mono">css_plugins list</span>.</span>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Разрешённые команды</h2>
+          <p class="card-sub">Всё остальное host-helper отклонит. Для опасных действий используйте дашборд или подтверждение.</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <pre class="plugin-pre">status
+meta list
+css_plugins list
+bot_kick
+mp_warmup_start | mp_warmup_end
+mp_restartgame &lt;1-99&gt;
+css_prac | css_exitprac | css_endmatch | css_forceunpause
+say &lt;текст до 200 символов&gt;
+changelevel &lt;карта&gt;
+kickid &lt;userid&gt; [причина]
+banid 0 &lt;userid&gt; [причина]
+sv_password &lt;новый пароль&gt;</pre>
+        <div class="help" style="margin-top: 12px;">
+          Пароли в журнале действий маскируются. Игроки, кик и бан доступны также на дашборде.
+        </div>
+      </div>
+    </section>
+  </div>
+{% endblock %}

@@ -1,0 +1,96 @@
+#!/bin/bash
+# Update CS2 server and re-apply the Metamod gameinfo patch.
+# Logs to $CS2_LOG_DIR/update.log; skips if human players are online.
+set -uo pipefail
+
+CONFIG_FILE="${CS2_CONTROL_CONFIG:-/etc/cs2-control/config.env}"
+if [ -r "$CONFIG_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONFIG_FILE"
+fi
+
+CS2_ROOT="${CS2_ROOT:-/srv/cs2-control}"
+CS2_HOME="${CS2_HOME:-$CS2_ROOT/home}"
+SERVER_DIR="${CS2_SERVER_DIR:-$CS2_ROOT/cs2-dedicated}"
+STEAMCMD_DIR="${CS2_STEAMCMD_DIR:-$CS2_ROOT/steamcmd}"
+MODES_DIR="${CS2_MODES_DIR:-$CS2_ROOT/modes}"
+BACKUP_DIR="${CS2_BACKUPS_DIR:-$CS2_ROOT/backups}"
+CONFIG_DIR="${CS2_CONFIG_DIR:-/etc/cs2-control}"
+RUNTIME_DIR="${CS2_RUNTIME_DIR:-/run/cs2-control}"
+LOG_DIR="${CS2_LOG_DIR:-/var/log/cs2-control}"
+SERVICE="${CS2_SYSTEMD_SERVICE:-cs2}"
+GAME_USER="${CS2_GAME_USER:-cs2}"
+GAME_GROUP="${CS2_GAME_GROUP:-$GAME_USER}"
+RCON_BIN="${CS2_RCON_BIN:-/usr/local/bin/cs2-rcon}"
+
+LOG="$LOG_DIR/update.log"
+CSGO_DIR="$SERVER_DIR/game/csgo"
+GI="$CSGO_DIR/gameinfo.gi"
+export CS2_RCON_ENV_FILE="${CS2_RCON_ENV_FILE:-$CONFIG_DIR/rcon.env}"
+
+mkdir -p "$LOG_DIR" "$RUNTIME_DIR" "$BACKUP_DIR"
+umask 027
+exec >>"$LOG" 2>&1
+
+exec 8>"$RUNTIME_DIR/update.lock"
+if ! flock -n 8; then
+    echo "=== $(date -Is) cs2-update already running, skipping ==="
+    exit 0
+fi
+
+echo "=== $(date -Is) cs2-update start ==="
+
+if systemctl is-active --quiet "$SERVICE"; then
+    if ! status_out=$("$RCON_BIN" status 2>/dev/null); then
+        echo "RCON is not reachable; skipping update to avoid interrupting players."
+        exit 0
+    fi
+    humans=$(printf '%s\n' "$status_out" | sed -n 's/^players[[:space:]]*:[[:space:]]*\([0-9][0-9]*\) humans.*/\1/p' | head -n 1)
+    if [ -z "${humans:-}" ]; then
+        echo "Could not determine human player count; skipping update to be safe."
+        exit 0
+    fi
+    if [ "$humans" -gt 0 ]; then
+        echo "Players online: $humans. Skipping update."
+        exit 0
+    fi
+fi
+
+stamp=$(date +%F-%H%M%S)
+if [ -d "$CSGO_DIR/cfg" ]; then
+    tar czf "$BACKUP_DIR/cs2-config-$stamp.tar.gz" \
+        -C "$CSGO_DIR" cfg addons/counterstrikesharp/configs \
+        addons/counterstrikesharp/plugins/NadeLauncher/data gameinfo.gi 2>/dev/null || true
+    ls -1t "$BACKUP_DIR"/cs2-config-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+fi
+if [ -d "$MODES_DIR" ]; then
+    tar czf "$BACKUP_DIR/cs2-modes-$stamp.tar.gz" \
+        -C "$(dirname "$MODES_DIR")" "$(basename "$MODES_DIR")" 2>/dev/null || true
+    ls -1t "$BACKUP_DIR"/cs2-modes-*.tar.gz 2>/dev/null | tail -n +11 | xargs -r rm -f
+fi
+
+systemctl stop "$SERVICE"
+
+runuser -u "$GAME_USER" -- env HOME="$CS2_HOME" \
+    "$STEAMCMD_DIR/steamcmd.sh" \
+    +force_install_dir "$SERVER_DIR" \
+    +login anonymous +app_update 730 validate +quit
+update_rc=$?
+
+# SteamCMD replaces gameinfo.gi on updates, so patch it again.
+if [ -f "$GI" ] && ! grep -q 'csgo/addons/metamod' "$GI"; then
+    sed -i '/Game_LowViolence[[:space:]]*csgo_lv/a\\t\t\tGame\tcsgo/addons/metamod' "$GI"
+    echo "Re-applied Metamod patch to gameinfo.gi"
+fi
+chown "$GAME_USER:$GAME_GROUP" "$GI" 2>/dev/null || true
+
+# SteamCMD may also replace the stock server.cfg; restore the current mode's one.
+current_mode=$(cat "$CONFIG_DIR/current_mode" 2>/dev/null || echo practice)
+mode_cfg="$MODES_DIR/$current_mode/server.cfg"
+if [ -f "$mode_cfg" ]; then
+    install -m 600 -o "$GAME_USER" -g "$GAME_GROUP" "$mode_cfg" "$CSGO_DIR/cfg/server.cfg"
+    echo "Restored server.cfg for mode '$current_mode'"
+fi
+
+systemctl start "$SERVICE"
+echo "=== $(date -Is) cs2-update done (steamcmd rc=$update_rc) ==="

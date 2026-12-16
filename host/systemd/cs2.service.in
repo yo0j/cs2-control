@@ -1,0 +1,24 @@
+[Unit]
+Description=Counter-Strike 2 Dedicated Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__GAME_USER__
+Group=__GAME_GROUP__
+WorkingDirectory=__SERVER_DIR__
+Environment=HOME=__CS2_HOME__
+Environment=LD_LIBRARY_PATH=__SERVER_DIR__/game/bin/linuxsteamrt64
+EnvironmentFile=__CONFIG_DIR__/mode.env
+ExecStart=/bin/bash -c 'exec __SERVER_DIR__/game/cs2.sh $CS2_ARGS'
+Restart=always
+RestartSec=15
+LimitNOFILE=1048576
+TasksMax=infinity
+KillSignal=SIGINT
+TimeoutStopSec=30
+SendSIGKILL=yes
+
+[Install]
+WantedBy=multi-user.target
