@@ -7,6 +7,9 @@
 bash -n install.sh bin/cs2-control bin/cs2-mode bin/cs2-update
 python3 -m py_compile bin/cs2-rcon host/helper.py
 
+# unit-тесты helper (горячее применение настроек без перезапуска cs2)
+python3 -m unittest discover -s tests -v
+
 # Django check, миграции и тесты продукта панели (без запуска живого сервера)
 cd panel
 docker build -t cs2-control-web:local .
@@ -38,14 +41,23 @@ docker run --rm --user 1000:1000 --tmpfs /tmp --entrypoint python \
 
 `host/helper.py` дополнительно умеет:
 
+- горячее применение настроек (`settings.map.set`, `settings.scrim.set`,
+  `settings.bots.set`): карта — `changelevel`, скрим — команды MatchZy
+  (`matchzy_knife_enabled_default`, `matchzy_playout_enabled_default`,
+  `matchzy_enable_damage_report`, `matchzy_minimum_ready_required`), боты —
+  `bot_quota`/`bot_quota_mode`/`bot_difficulty`; `cs2-mode` при сохранении
+  настроек не вызывается. Для скрима во время активного матча настройки
+  откладываются (`scrim.pending.json`) и применяются в `scrim_status` при
+  `gamestate=none` или в `scrim_loadmatch` перед загрузкой матча;
 - `stats.matchzy_snapshot` — безопасный снапшот `matchzy.db` через SQLite
   backup API (base64 в ответе, без прямого доступа веб-контейнера к файлу БД);
 - `players.online` — список подключённых людей из журнала `cs2` (SteamID3 →
   SteamID64) для микса;
-- `scrim.status` — `get5_status` через RCON;
+- `scrim.status` — `get5_status` через RCON (+ применение отложенных настроек
+  скрима при простое);
 - `scrim.loadmatch` — запись `csgo/MatchZy/cc-<id>.json` (валидация имени и
-  JSON, chown `cs2`) и загрузка через `matchzy_loadmatch` с проверкой
-  `get5_status`.
+  JSON, chown `cs2`), применение настроек скрима и загрузка через
+  `matchzy_loadmatch` с проверкой `get5_status`.
 
 ## Идеи следующих версий
 

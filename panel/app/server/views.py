@@ -351,15 +351,37 @@ def settings_map(request):
         messages.error(request, f"Не удалось сменить карту: {exc}")
     else:
         mode = str(result.get("mode") or "unknown")
+        applied_live = bool(result.get("applied_live"))
+        service_active = bool(result.get("service_active", True))
+        live_error = str(result.get("live_error") or "").strip()
+        output = str(result.get("output") or "")
+        detail = f"applied_live={applied_live}; service_active={service_active}"
+        if live_error:
+            detail += f"; live_error={live_error}"
+        if output:
+            detail += f"; output={output[:500]}"
         log_action(
             request,
             "settings.map",
             target=f"{mode}:{map_name}",
-            detail=str(result.get("output") or "")[:1000],
+            detail=detail[:1000],
             success=True,
         )
         label = MODE_LABEL_BY_KEY.get(mode, mode)
-        messages.success(request, f"Карта изменена на {map_name}. Режим «{label}» перезапущен.")
+        if applied_live:
+            messages.success(request, f"Карта изменена на {map_name} (режим «{label}») без перезапуска сервера.")
+        elif service_active:
+            suffix = f": {live_error}" if live_error else ""
+            messages.warning(
+                request,
+                f"Карта {map_name} сохранена для режима «{label}», но применить сразу не удалось{suffix}. "
+                "Она применится при следующем запуске сервера.",
+            )
+        else:
+            messages.success(
+                request,
+                f"Карта {map_name} сохранена для режима «{label}». Сервер сейчас остановлен — карта применится при следующем запуске.",
+            )
     return redirect("settings_view")
 
 
@@ -382,20 +404,47 @@ def settings_scrim(request):
         log_action(request, "settings.scrim", target="scrim", detail=str(exc), success=False)
         messages.error(request, f"Не удалось сохранить настройки скрима: {exc}")
     else:
-        restarted = bool(result.get("restarted"))
-        log_action(
-            request,
-            "settings.scrim",
-            target="scrim",
-            detail=(
-                f"knife_round={knife}; playout={playout}; ready_required={ready}; "
-                f"damage_report={damage}; restarted={restarted}"
-            ),
-            success=True,
+        applied_live = bool(result.get("applied_live"))
+        pending_next = bool(result.get("pending_next_match"))
+        service_active = bool(result.get("service_active", True))
+        live_error = str(result.get("live_error") or "").strip()
+        current_mode = str(result.get("current_mode") or "")
+        output = str(result.get("output") or "")
+        detail = (
+            f"knife_round={knife}; playout={playout}; ready_required={ready}; "
+            f"damage_report={damage}; current_mode={current_mode}; applied_live={applied_live}; "
+            f"pending_next_match={pending_next}; service_active={service_active}"
         )
-        text = "Настройки скрима сохранены."
-        text += " Скрим перезапущен." if restarted else " Будут применены при следующем запуске скрима."
-        messages.success(request, text)
+        if live_error:
+            detail += f"; live_error={live_error}"
+        if output:
+            detail += f"; output={output[:500]}"
+        log_action(request, "settings.scrim", target="scrim", detail=detail[:1500], success=True)
+        if applied_live:
+            messages.success(request, "Настройки скрима сохранены и применены без перезапуска сервера.")
+        elif pending_next:
+            messages.success(
+                request,
+                "Настройки скрима сохранены. Сейчас идёт матч — новые правила применятся к следующему матчу без перезапуска сервера.",
+            )
+        elif current_mode == "scrim":
+            if not service_active:
+                messages.success(
+                    request,
+                    "Настройки скрима сохранены. Сервер сейчас остановлен — они применятся при следующем запуске.",
+                )
+            else:
+                suffix = f": {live_error}" if live_error else ""
+                messages.warning(
+                    request,
+                    f"Настройки скрима сохранены, но применить сразу не удалось{suffix}. "
+                    "Они применятся при следующем запуске или матче.",
+                )
+        else:
+            messages.success(
+                request,
+                "Настройки скрима сохранены. Они применятся при следующем запуске скрима (сейчас активен другой режим).",
+            )
     return redirect("settings_view")
 
 
@@ -417,16 +466,42 @@ def settings_bots(request):
         log_action(request, "settings.bots", target=mode, detail=str(exc), success=False)
         messages.error(request, f"Не удалось сохранить настройки ботов: {exc}")
     else:
-        restarted = bool(result.get("restarted"))
-        log_action(
-            request,
-            "settings.bots",
-            target=mode,
-            detail=f"bot_quota={quota}; bot_difficulty={difficulty}; restarted={restarted}",
-            success=True,
+        applied_live = bool(result.get("applied_live"))
+        service_active = bool(result.get("service_active", True))
+        live_error = str(result.get("live_error") or "").strip()
+        current_mode = str(result.get("current_mode") or "")
+        output = str(result.get("output") or "")
+        detail = (
+            f"bot_quota={quota}; bot_difficulty={difficulty}; current_mode={current_mode}; "
+            f"applied_live={applied_live}; service_active={service_active}"
         )
+        if live_error:
+            detail += f"; live_error={live_error}"
+        if output:
+            detail += f"; output={output[:500]}"
+        log_action(request, "settings.bots", target=mode, detail=detail[:1000], success=True)
         label = MODE_LABEL_BY_KEY.get(mode, mode)
-        text = f"Настройки ботов для «{label}» сохранены."
-        text += " Режим перезапущен." if restarted else " Будут применены при следующем запуске режима."
-        messages.success(request, text)
+        if current_mode == mode:
+            if applied_live:
+                messages.success(
+                    request,
+                    f"Настройки ботов для «{label}» сохранены и применены без перезапуска сервера.",
+                )
+            elif not service_active:
+                messages.success(
+                    request,
+                    f"Настройки ботов для «{label}» сохранены. Сервер сейчас остановлен — они применятся при следующем запуске.",
+                )
+            else:
+                suffix = f": {live_error}" if live_error else ""
+                messages.warning(
+                    request,
+                    f"Настройки ботов для «{label}» сохранены, но применить сразу не удалось{suffix}. "
+                    "Они применятся при следующем запуске режима.",
+                )
+        else:
+            messages.success(
+                request,
+                f"Настройки ботов для «{label}» сохранены. Они применятся при следующем переключении в этот режим.",
+            )
     return redirect("settings_view")

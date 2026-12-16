@@ -5,7 +5,7 @@
 тренировки, скримов, Competitive, Casual и Deathmatch, каталогом раскаток,
 демками, RCON, бэкапами и управлением пользователями.
 
-Версия: `0.2.0` (см. `VERSION`, `CHANGELOG.md`).
+Версия: `0.2.1` (см. `VERSION`, `CHANGELOG.md`).
 
 > English: CS2 Control is an opinionated all-in-one installer and web panel for
 > a private team CS2 server (Ubuntu/Debian x86_64, systemd, Docker for panel).
@@ -72,7 +72,10 @@ sudo ./install.sh --yes --server-name "My Team" --admin-steamid 7656119807218409
   и MatchZy, демки, бэкапы, логи, журнал действий.
 - **Настройки (`/settings/`):** карта для текущего режима, правила скрима
   (ножевой раунд, playout, минимум ready, показ урона), боты в ванильных
-  режимах (количество 0–30, сложность 0–3).
+  режимах (количество 0–30, сложность 0–3). Настройки активного режима
+  применяются на лету, без перезапуска сервера (карта — через `changelevel`,
+  скрим — командами MatchZy, боты — через RCON); полный перезапуск `cs2`
+  выполняется только при смене режима.
 - **Соревнования и статистика (0.2.0):**
   - **Публичный портал** (`/stats/`, `/stats/teams/`, `/stats/players/`,
     `/stats/matches/`) — без входа; таблица сезона, команды, профили игроков
@@ -219,7 +222,7 @@ cs2-control/
 ├── README.md, INSTALL.md, CHANGELOG.md, LICENSE, NOTICE.md
 ```
 
-## Ограничения 0.2.0
+## Ограничения 0.2.1
 
 - Публичный доступ с Let's Encrypt не автоматизирован: портал `/stats/` и
   регистрация `/register/` работают без входа, но панель пока слушает LAN IP

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.2.1 — 2026-12-16
+
+Горячее применение настроек сервера без перезапуска.
+
+- **Настройки (`/settings/`) больше не перезапускают `cs2`:** helper больше не
+  вызывает `cs2-mode` при сохранении карты, правил скрима или ботов.
+  - Карта: сохраняется в `mode.env`, для активного режима сразу выполняется
+    RCON `changelevel` (в `scrim` с загруженным матчем — предварительно
+    `css_endmatch`). Если сервер остановлен/RCON недоступен — значение
+    сохраняется до следующего запуска.
+  - Правила скрима: сохраняются в `config_override.cfg`; в активном `scrim`
+    применяются в MatchZy на лету (`matchzy_knife_enabled_default`,
+    `matchzy_playout_enabled_default`, `matchzy_enable_damage_report`,
+    `matchzy_minimum_ready_required`). Если идёт матч — не меняют его,
+    запоминаются как pending и применяются перед следующим матчем
+    (`scrim_status` при `gamestate=none` или `scrim_loadmatch`).
+  - Боты: сохраняются в `server.cfg` и `gamemode_*_server.cfg`; для активного
+    режима сразу применяются через RCON `bot_quota`, `bot_quota_mode normal`,
+    `bot_difficulty`.
+- **UI:** убраны подтверждения/оверлеи про «сервер перезапускается 15–40 с»;
+  сообщения показывают, применено ли изменение сразу, отложено до следующего
+  матча или сохранено до запуска; в журнал действий пишутся `applied_live`,
+  `service_active`, `live_error`, `output`.
+- **Ошибки RCON не ломают сохранение:** файлы конфигов уже записаны, панель
+  показывает предупреждение; перезапуск при этом не выполняется.
+- **Тесты:** добавлены `tests/test_helper_settings.py` (13 unit-тестов helper:
+  карта/скрим/боты без `run_cs2_mode`, pending-настройки, ошибки RCON,
+  загрузка матча) и `panel/app/server/tests.py` (сообщения и аудит); CI
+  запускает helper-тесты и Django-тесты.
+- Обновлены `docs/ADMIN_GUIDE.md`, `docs/SERVER_COMMANDS.md`, `INSTALL.md`,
+  `CHANGELOG.md`.
+
 ## 0.2.0 — 2026-12-16
 
 Соревновательный раздел: команды, сезоны, статистика MatchZy и запуск скримов.

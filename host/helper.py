@@ -46,6 +46,7 @@ BOT_OVERRIDE_FILES = {
 SCRIM_MODE = "scrim"
 MAPS_DIR = os.environ.get("CS2_MAPS_DIR", f"{SERVER_DIR}/game/csgo/maps")
 MAP_RE = re.compile(r"^(de|cs)_[a-z0-9_]+$")
+SCRIM_PENDING_FILE = os.path.join(CONFIG_DIR, "scrim.pending.json")
 MATCHZY_PLUGIN_DIR = os.environ.get(
     "CS2_MATCHZY_PLUGIN_DIR",
     f"{SERVER_DIR}/game/csgo/addons/counterstrikesharp/plugins/MatchZy",
@@ -377,6 +378,55 @@ def settings_overview() -> dict:
     }
 
 
+def _service_is_active() -> bool:
+    try:
+        proc = run_cmd(["systemctl", "is-active", SERVICE], timeout=5)
+        return (proc.stdout or "").strip() == "active"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _apply_scrim_runtime(settings: dict | None = None) -> dict:
+    """Push MatchZy default settings into the running plugin without restarting CS2."""
+    settings = settings or get_scrim_settings()
+    commands = [
+        f"matchzy_knife_enabled_default {'1' if settings.get('knife_round') else '0'}",
+        f"matchzy_playout_enabled_default {'1' if settings.get('playout') else '0'}",
+        f"matchzy_enable_damage_report {'1' if settings.get('damage_report') else '0'}",
+        f"matchzy_minimum_ready_required {int(settings.get('ready_required', 10))}",
+    ]
+    outputs: list[str] = []
+    try:
+        for command in commands:
+            outputs.append(rcon_exec(command).strip())
+    except HelperError as exc:
+        return {"ok": False, "output": "\n".join(outputs)[-1000:], "error": str(exc)}
+    combined = "\n".join(output for output in outputs if output)
+    if "unknown command" in combined.lower():
+        return {
+            "ok": False,
+            "output": combined[-1000:],
+            "error": "MatchZy не принял одну из команд настроек",
+        }
+    return {"ok": True, "output": combined[-1000:], "error": ""}
+
+
+def _mark_scrim_pending() -> None:
+    try:
+        path = Path(SCRIM_PENDING_FILE)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(get_scrim_settings(), ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _clear_scrim_pending() -> None:
+    try:
+        Path(SCRIM_PENDING_FILE).unlink()
+    except OSError:
+        pass
+
+
 def settings_map_set(params: dict) -> dict:
     map_name = str(params.get("map", "")).strip()
     if not MAP_RE.fullmatch(map_name) or map_name not in available_maps():
@@ -393,8 +443,32 @@ def settings_map_set(params: dict) -> dict:
     if count == 0:
         updated = text.rstrip("\n") + f" +map {map_name}\n"
     _atomic_write(env_path, updated)
-    output = run_cs2_mode(mode)
-    return {"mode": mode, "map": map_name, "output": output, "status": system_status()}
+
+    service_active = _service_is_active()
+    result = {
+        "mode": mode,
+        "map": map_name,
+        "service_active": service_active,
+        "applied_live": False,
+        "live_error": "",
+        "output": "",
+        "status": system_status(),
+    }
+    if not service_active:
+        return result
+    try:
+        if mode == SCRIM_MODE:
+            status_raw = rcon_exec("get5_status")
+            status_obj = _extract_json_object(status_raw)
+            gamestate = status_obj.get("gamestate") if isinstance(status_obj, dict) else None
+            if gamestate not in (None, "none"):
+                rcon_exec("css_endmatch")
+        result["output"] = rcon_exec(f"changelevel {map_name}").strip()
+        result["applied_live"] = True
+    except HelperError as exc:
+        result["live_error"] = str(exc)
+    result["status"] = system_status()
+    return result
 
 
 def settings_scrim_set(params: dict) -> dict:
@@ -407,15 +481,40 @@ def settings_scrim_set(params: dict) -> dict:
     _cfg_set(path, "matchzy_playout_enabled_default", "1" if playout else "0")
     _cfg_set(path, "matchzy_enable_damage_report", "1" if damage else "0")
     _cfg_set(path, "matchzy_minimum_ready_required", str(ready))
+
     current = current_mode()
-    restarted = current == SCRIM_MODE
-    output = run_cs2_mode(SCRIM_MODE) if restarted else ""
-    return {
+    service_active = _service_is_active()
+    result = {
         "settings": get_scrim_settings(),
-        "restarted": restarted,
-        "output": output,
+        "current_mode": current,
+        "service_active": service_active,
+        "applied_live": False,
+        "pending_next_match": False,
+        "live_error": "",
+        "output": "",
         "status": system_status(),
     }
+    if current != SCRIM_MODE or not service_active:
+        return result
+    try:
+        status_raw = rcon_exec("get5_status")
+        status_obj = _extract_json_object(status_raw)
+        gamestate = status_obj.get("gamestate") if isinstance(status_obj, dict) else None
+        match_active = gamestate not in (None, "none")
+    except HelperError as exc:
+        result["live_error"] = str(exc)
+        return result
+    if match_active:
+        _mark_scrim_pending()
+        result["pending_next_match"] = True
+        return result
+    applied = _apply_scrim_runtime(get_scrim_settings())
+    if applied["ok"]:
+        _clear_scrim_pending()
+    result["applied_live"] = applied["ok"]
+    result["output"] = applied["output"]
+    result["live_error"] = applied["error"]
+    return result
 
 
 def settings_bots_set(params: dict) -> dict:
@@ -430,16 +529,36 @@ def settings_bots_set(params: dict) -> dict:
         _cfg_set(target, "bot_quota", str(quota))
         _cfg_set(target, "bot_quota_mode", "normal")
         _cfg_set(target, "bot_difficulty", str(difficulty))
+
     current = current_mode()
-    restarted = current == mode
-    output = run_cs2_mode(mode) if restarted else ""
-    return {
+    service_active = _service_is_active()
+    result = {
         "mode": mode,
         "bots": get_bot_settings(mode),
-        "restarted": restarted,
-        "output": output,
+        "current_mode": current,
+        "service_active": service_active,
+        "applied_live": False,
+        "live_error": "",
+        "output": "",
         "status": system_status(),
     }
+    if current != mode or not service_active:
+        return result
+    outputs: list[str] = []
+    try:
+        for command in (
+            f"bot_quota {quota}",
+            "bot_quota_mode normal",
+            f"bot_difficulty {difficulty}",
+        ):
+            outputs.append(rcon_exec(command).strip())
+        result["applied_live"] = True
+        result["output"] = "\n".join(output for output in outputs if output)[-1000:]
+    except HelperError as exc:
+        result["live_error"] = str(exc)
+        result["output"] = "\n".join(output for output in outputs if output)[-1000:]
+    result["status"] = system_status()
+    return result
 
 
 def service_restart(_params: dict) -> dict:
@@ -652,8 +771,27 @@ def scrim_status(_params: dict) -> dict:
     try:
         output = rcon_exec("get5_status")
     except HelperError as exc:
-        return {"mode": mode, "status": None, "raw": "", "error": str(exc)}
-    return {"mode": mode, "status": _extract_json_object(output), "raw": output[-3000:], "error": ""}
+        return {"mode": mode, "status": None, "raw": "", "error": str(exc), "scrim_settings_applied": None}
+    status_obj = _extract_json_object(output)
+    applied = None
+    if (
+        mode == SCRIM_MODE
+        and isinstance(status_obj, dict)
+        and status_obj.get("gamestate") == "none"
+        and Path(SCRIM_PENDING_FILE).is_file()
+        and _service_is_active()
+    ):
+        res = _apply_scrim_runtime(get_scrim_settings())
+        if res["ok"]:
+            _clear_scrim_pending()
+        applied = {"ok": res["ok"], "output": res["output"], "error": res["error"]}
+    return {
+        "mode": mode,
+        "status": status_obj,
+        "raw": output[-3000:],
+        "error": "",
+        "scrim_settings_applied": applied,
+    }
 
 
 def scrim_loadmatch(params: dict) -> dict:
@@ -698,6 +836,11 @@ def scrim_loadmatch(params: dict) -> dict:
         raise HelperError(f"cannot write match config: {exc}") from exc
 
     rel = f"MatchZy/{base}"
+    scrim_settings_applied = None
+    if current_mode() == SCRIM_MODE:
+        scrim_settings_applied = _apply_scrim_runtime(get_scrim_settings())
+        if scrim_settings_applied["ok"]:
+            _clear_scrim_pending()
     loaded = False
     status_obj = None
     last_raw = ""
@@ -730,6 +873,7 @@ def scrim_loadmatch(params: dict) -> dict:
         "output": last_raw[-3000:],
         "status": status_obj,
         "error": last_error,
+        "scrim_settings_applied": scrim_settings_applied,
     }
 
 

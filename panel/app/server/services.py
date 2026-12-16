@@ -329,7 +329,7 @@ def settings_overview() -> dict:
 
 
 def set_map(map_name: str) -> dict:
-    return helper_call("settings.map.set", {"map": map_name}, timeout=320)
+    return helper_call("settings.map.set", {"map": map_name}, timeout=35)
 
 
 def set_scrim_settings(knife_round: bool, playout: bool, ready_required: int, damage_report: bool) -> dict:
@@ -341,7 +341,7 @@ def set_scrim_settings(knife_round: bool, playout: bool, ready_required: int, da
             "ready_required": int(ready_required),
             "damage_report": bool(damage_report),
         },
-        timeout=320,
+        timeout=30,
     )
 
 
@@ -349,7 +349,7 @@ def set_bot_settings(mode: str, bot_quota: int, bot_difficulty: int) -> dict:
     return helper_call(
         "settings.bots.set",
         {"mode": mode, "bot_quota": int(bot_quota), "bot_difficulty": int(bot_difficulty)},
-        timeout=320,
+        timeout=30,
     )
 
 

@@ -6,7 +6,7 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Настройки сервера</h1>
-      <p class="page-sub">Карта, правила скрима и боты. Изменения, требующие перезапуска, применяются после подтверждения.</p>
+      <p class="page-sub">Карта, правила скрима и боты. Настройки активного режима применяются сразу, без перезапуска сервера.</p>
     </div>
     <div class="page-actions">
       <span class="badge orange">Режим: {{ current_mode_label }}</span>
@@ -25,7 +25,7 @@
         <div class="card-head">
           <div>
             <h2 class="card-title">Карта</h2>
-            <p class="card-sub">Карта по умолчанию для текущего режима — «{{ current_mode_label }}». После смены сервер перезапустится.</p>
+            <p class="card-sub">Карта по умолчанию для текущего режима — «{{ current_mode_label }}». Меняется сразу, без перезапуска сервера.</p>
           </div>
           <span class="badge gray">Текущий режим</span>
         </div>
@@ -37,7 +37,7 @@
               <span class="badge red">сбросит текущий матч</span>
             {% endif %}
           </div>
-          <form method="post" action="{% url 'settings_map' %}" data-confirm="Сменить карту? Сервер будет перезапущен, текущий матч или тренировка сбросятся." data-overlay-title="Меняем карту…" data-overlay-text="Сервер перезапускается. Обычно это занимает 15–40 секунд.">
+          <form method="post" action="{% url 'settings_map' %}" data-confirm="Сменить карту на выбранную? Текущий раунд/матч прервётся. Сервер перезапускаться не будет.">
             {% csrf_token %}
             <div class="map-form-row">
               <div class="field">
@@ -48,12 +48,13 @@
                   {% endfor %}
                 </select>
               </div>
-              <button class="btn btn-primary" type="submit">Сменить карту и перезапустить</button>
+              <button class="btn btn-primary" type="submit">Сменить карту</button>
             </div>
           </form>
           <div class="help" style="margin-top: 12px;">
             Карта запоминается для режима «{{ current_mode_label }}» — другие режимы сохраняют свои карты по умолчанию.
-            Для скрима смена карты сбрасывает текущий матч.
+            Если сервер активен, карта меняется сразу через <span class="mono">changelevel</span> (без перезапуска сервиса).
+            Если сервер остановлен или RCON не отвечает, значение сохранится до следующего запуска. Для скрима смена карты сбрасывает текущий матч.
           </div>
         </div>
       </section>
@@ -64,7 +65,7 @@
             <h2 class="card-title">Скрим 5v5</h2>
             <p class="card-sub">
               Правила матча MatchZy.
-              {% if current_mode == 'scrim' %}Сейчас активен скрим — изменения применятся с перезапуском.{% else %}Сохранятся как настройки по умолчанию для следующего скрима.{% endif %}
+              {% if current_mode == 'scrim' %}Сейчас активен скрим — изменения применяются сразу, без перезапуска сервера (если идёт матч — к следующему матчу).{% else %}Сохранятся как настройки по умолчанию для следующего скрима.{% endif %}
             </p>
           </div>
           {% if current_mode == 'scrim' %}
@@ -74,8 +75,7 @@
           {% endif %}
         </div>
         <div class="card-body">
-          <form method="post" action="{% url 'settings_scrim' %}"
-                {% if current_mode == 'scrim' %}data-confirm="Сохранить настройки скрима и перезапустить сервер?" data-overlay-title="Сохраняем настройки скрима…" data-overlay-text="Скрим перезапускается. Обычно это занимает 15–40 секунд."{% endif %}>
+          <form method="post" action="{% url 'settings_scrim' %}">
             {% csrf_token %}
             <div class="switch-grid">
               <label class="switch-item">
@@ -106,7 +106,7 @@
               </div>
             </div>
             <button class="btn btn-primary" type="submit">
-              {% if current_mode == 'scrim' %}Сохранить и перезапустить скрим{% else %}Сохранить настройки скрима{% endif %}
+              {% if current_mode == 'scrim' %}Сохранить и применить{% else %}Сохранить настройки скрима{% endif %}
             </button>
           </form>
         </div>
@@ -165,8 +165,7 @@
         <div class="card-body">
           <div class="bot-grid">
             {% for m in vanilla_modes %}
-              <form class="bot-card {% if m.is_current %}is-current{% endif %}" method="post" action="{% url 'settings_bots' %}"
-                    {% if m.is_current %}data-confirm="Сохранить настройки ботов для «{{ m.label }}» и перезапустить режим?" data-overlay-title="Сохраняем настройки ботов…" data-overlay-text="Режим «{{ m.label }}» перезапускается. Обычно это занимает 15–40 секунд."{% endif %}>
+              <form class="bot-card {% if m.is_current %}is-current{% endif %}" method="post" action="{% url 'settings_bots' %}">
                 {% csrf_token %}
                 <input type="hidden" name="mode" value="{{ m.key }}">
                 <div class="bot-card-head">
@@ -195,14 +194,14 @@
                   </div>
                 </div>
                 <button class="btn btn-primary btn-sm" type="submit">
-                  {% if m.is_current %}Сохранить и перезапустить{% else %}Сохранить{% endif %}
+                  {% if m.is_current %}Сохранить и применить{% else %}Сохранить{% endif %}
                 </button>
               </form>
             {% endfor %}
           </div>
           <div class="help" style="margin-top: 14px;">
-            Боты занимают слоты сервера (всего 30). <span class="mono">0</span> — без ботов. Для неактивного режима перезапуск не нужен:
-            настройки применятся при следующем переключении в него.
+            Боты занимают слоты сервера (всего 30). <span class="mono">0</span> — без ботов. Для активного режима изменения
+            применяются сразу через RCON без перезапуска сервера. Для неактивного режима сохраняются до следующего переключения в него.
           </div>
         </div>
       </section>
@@ -216,10 +215,10 @@
         </div>
         <div class="card-body">
           <div class="kv">
-            <div class="kv-row"><span class="kv-key">Карта</span><span class="kv-val">сохраняется в <span class="mono">mode.env</span> режима</span></div>
-            <div class="kv-row"><span class="kv-key">Скрим</span><span class="kv-val">пишется в <span class="mono">config_override.cfg</span></span></div>
-            <div class="kv-row"><span class="kv-key">Боты</span><span class="kv-val">пишутся в <span class="mono">server.cfg</span> режима</span></div>
-            <div class="kv-row"><span class="kv-key">Рестарт</span><span class="kv-val">только если режим активен</span></div>
+            <div class="kv-row"><span class="kv-key">Карта</span><span class="kv-val">сохраняется в <span class="mono">mode.env</span>; для активного режима сразу выполняется <span class="mono">changelevel</span> без перезапуска сервиса</span></div>
+            <div class="kv-row"><span class="kv-key">Скрим</span><span class="kv-val">пишется в <span class="mono">config_override.cfg</span> и применяется в MatchZy на лету (во время матча — перед следующим матчем)</span></div>
+            <div class="kv-row"><span class="kv-key">Боты</span><span class="kv-val">пишутся в <span class="mono">server.cfg</span> и <span class="mono">gamemode_*_server.cfg</span>; для активного режима сразу применяются через RCON</span></div>
+            <div class="kv-row"><span class="kv-key">Перезапуск</span><span class="kv-val">только при смене режима сервера (карточки режимов), настройки сервер не перезапускают</span></div>
           </div>
           <div class="help" style="margin-top: 12px;">
             Все изменения записываются в журнал действий. Право «Настройки сервера» по умолчанию есть только у роли

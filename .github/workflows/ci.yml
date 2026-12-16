@@ -17,6 +17,8 @@ jobs:
           bash -n install.sh bin/cs2-control bin/cs2-mode bin/cs2-update
           python3 -m py_compile bin/cs2-rcon host/helper.py
           python3 -m compileall -q panel/app
+      - name: Helper unit tests
+        run: python3 -m unittest discover -s tests -v
       - name: Django check
         working-directory: panel
         env:
