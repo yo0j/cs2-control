@@ -108,6 +108,7 @@ cmd_doctor() {
     if systemctl is-active --quiet "$SERVICE"; then ok "cs2 сервис активен"; else fail "cs2 сервис не активен"; fi
     if systemctl is-active --quiet "$SERVICE_HELPER"; then ok "cs2-control-helper активен"; else fail "cs2-control-helper не активен"; fi
     if systemctl is-active --quiet cs2-update.timer 2>/dev/null; then ok "таймер cs2-update активен"; else warn "таймер cs2-update не активен"; fi
+    if systemctl is-active --quiet cs2-control-stats-sync.timer 2>/dev/null; then ok "таймер cs2-control-stats-sync активен"; else warn "таймер cs2-control-stats-sync не активен"; fi
     if command -v cs2-rcon >/dev/null 2>&1; then
         if cs2-rcon status >/dev/null 2>&1; then ok "RCON отвечает"; else fail "RCON не отвечает"; fi
     else
@@ -261,16 +262,19 @@ cmd_uninstall() {
         case "$answer" in y|Y|yes|YES) ;; *) echo "Отменено."; exit 0 ;; esac
     fi
     systemctl disable --now cs2-update.timer 2>/dev/null || true
+    systemctl disable --now cs2-control-stats-sync.timer 2>/dev/null || true
     systemctl disable --now "$SERVICE" 2>/dev/null || true
     systemctl disable --now "$SERVICE_HELPER" 2>/dev/null || true
     systemctl stop cs2-update.service 2>/dev/null || true
+    systemctl stop cs2-control-stats-sync.service 2>/dev/null || true
     echo "Останавливаю панель..."
     if have_docker && [ -f "$PANEL_DIR/docker-compose.yml" ]; then
         compose down --remove-orphans 2>/dev/null || true
         (cd "$PANEL_DIR" && docker image rm cs2-control-web:local 2>/dev/null) || true
     fi
     rm -f /etc/systemd/system/cs2.service /etc/systemd/system/cs2-control-helper.service \
-          /etc/systemd/system/cs2-update.service /etc/systemd/system/cs2-update.timer
+          /etc/systemd/system/cs2-update.service /etc/systemd/system/cs2-update.timer \
+          /etc/systemd/system/cs2-control-stats-sync.service /etc/systemd/system/cs2-control-stats-sync.timer
     systemctl daemon-reload 2>/dev/null || true
     rm -f /usr/local/bin/cs2-control /usr/local/bin/cs2-mode /usr/local/bin/cs2-update /usr/local/bin/cs2-rcon
     rm -rf /usr/local/lib/cs2-control /opt/cs2-control "$CONFIG_DIR"

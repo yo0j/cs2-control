@@ -172,7 +172,9 @@ sudo cs2-control uninstall [--purge] [-y]
 - Веб-контейнер работает от `cs2panel`, rootfs read-only, без `docker.sock`.
 - Helper слушает unix-сокет `root:cs2panel 0660`; группа `cs2` (игровой процесс)
   доступа к сокету не имеет.
-  правок — `view_stats`, `start_scrim`, `manage_competition`.
+- Права соревновательного раздела: `view_stats` (Администратор/Оператор/
+  Наблюдатель), `start_scrim` (Администратор/Оператор), `manage_competition`
+  (Администратор) — можно выдавать точечно в «Пользователи → Изменить».
 - Синхронизация статистики: `cs2-control-stats-sync.timer` каждые 2 минуты
   запускает `manage.py sync_matchzy_stats` в контейнере `web` (снапшот
   `matchzy.db` через helper); дополнительно страницы статистики обновляют
@@ -180,10 +182,18 @@ sudo cs2-control uninstall [--purge] [-y]
 
 ## Документация
 
+- [`docs/REGISTRATION.md`](docs/REGISTRATION.md) — инструкция для капитанов и
+  игроков: регистрация команды, кабинет, участие в скримах, частые ошибки.
+- [`docs/SERVER_COMMANDS.md`](docs/SERVER_COMMANDS.md) — команды CS2-сервера:
+  чат-команды MatchZy/NadeLauncher, RCON, CLI `cs2-control`/`cs2-mode`,
+  systemd, Docker и типовые проблемы.
+- [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md) — полное руководство
+  администратора: роли и права, настройки, безопасность, модерация команд,
+  сезоны, матчи и статистика, запуск скримов, бэкапы и обслуживание.
 - [`INSTALL.md`](INSTALL.md) — подробная установка, параметры, обновление, удаление.
 - [`CHANGELOG.md`](CHANGELOG.md) — изменения версий.
 - [`NOTICE.md`](NOTICE.md) — сторонние компоненты и лицензии.
-- `docs/` — заметки по разработке.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — заметки по разработке и тестам.
 
 ## Разработка
 
@@ -205,7 +215,7 @@ cs2-control/
 ├── host/systemd/*.in|service|timer
 ├── modes/                     # шаблоны режимов с __PLACEHOLDER__
 ├── panel/                     # Dockerfile, compose, Caddyfile.template, Django app
-├── docs/
+├── docs/                      # REGISTRATION.md, SERVER_COMMANDS.md, ADMIN_GUIDE.md, DEVELOPMENT.md
 ├── README.md, INSTALL.md, CHANGELOG.md, LICENSE, NOTICE.md
 ```
 
