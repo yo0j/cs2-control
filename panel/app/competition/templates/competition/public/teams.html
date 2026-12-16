@@ -1,0 +1,62 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Команды{% endblock %}
+{% block page_id %}stats-teams{% endblock %}
+{% block content %}
+  <div class="st-page-head">
+    <div>
+      <span class="st-kicker">Соревнования</span>
+      <h1>Команды</h1>
+      <p>Одобренные команды сезона. Составы и статистика обновляются после каждого матча.</p>
+    </div>
+    <div class="st-head-actions">
+      {% include "competition/public/_season_picker.html" with picker_id="teams" %}
+      <a class="btn btn-primary" href="{% url 'register_team' %}">Регистрация команды</a>
+    </div>
+  </div>
+
+  <form method="get" class="st-search">
+    {% if season_param %}<input type="hidden" name="season" value="{{ season_param }}">{% endif %}
+    <input class="input" type="search" name="q" value="{{ q }}" placeholder="Поиск по названию или тегу…">
+    <button class="btn btn-ghost" type="submit">Найти</button>
+    {% if q %}<a class="btn btn-ghost" href="{% url 'stats_teams' %}{% if season_param %}?season={{ season_param }}{% endif %}">Сбросить</a>{% endif %}
+  </form>
+
+  {% if cards %}
+    <div class="st-team-grid">
+      {% for card in cards %}
+        <a class="st-team-card" href="{% url 'stats_team' card.team.slug %}" style="--team-color: {{ card.team.color }};">
+          <div class="st-team-card-head">
+            <span class="st-team-monogram">{{ card.team.initials }}</span>
+            <div>
+              <span class="st-team-tag mono">{{ card.team.tag }}</span>
+              <h2>{{ card.team.name }}</h2>
+              <small>{% if card.captain %}Капитан: {{ card.captain.nickname }}{% else %}Капитан не указан{% endif %}</small>
+            </div>
+          </div>
+          <div class="st-team-card-stats">
+            <div><span>Место</span><strong>{% if card.standing.place != "—" %}{{ card.standing.place }}{% else %}—{% endif %}</strong></div>
+            <div><span>Очки</span><strong>{{ card.standing.points }}</strong></div>
+            <div><span>В–П</span><strong>{{ card.standing.wins }}–{{ card.standing.losses }}</strong></div>
+            <div><span>Winrate</span><strong>{{ card.standing.winrate|floatformat:0 }}%</strong></div>
+          </div>
+          <div class="st-team-card-foot">
+            <span class="badge blue">{{ card.members_count }} игроков</span>
+            <span class="st-form">
+              {% for f in card.standing.form_display %}
+                <span class="st-form-dot {{ f|lower }}">{{ f }}</span>
+              {% empty %}
+                <span class="dim">нет матчей</span>
+              {% endfor %}
+            </span>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty st-empty-card">
+      <strong>Команд пока нет</strong>
+      <span>{% if q %}По запросу «{{ q }}» ничего не найдено.{% else %}Станьте первой командой — подайте заявку на регистрацию.{% endif %}</span>
+      {% if not q %}<a class="btn btn-primary" href="{% url 'register_team' %}">Зарегистрировать команду</a>{% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

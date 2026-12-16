@@ -1,0 +1,124 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Матчи{% endblock %}
+{% block page_id %}stats-matches{% endblock %}
+{% block content %}
+  <div class="st-page-head">
+    <div>
+      <span class="st-kicker">Соревнования</span>
+      <h1>Матчи</h1>
+      <p>Все завершённые матчи MatchZy. Матчи вне зачёта видны в статистике игроков, но не идут в таблицу сезона.</p>
+    </div>
+    <div class="st-head-actions">
+      {% if perms.server.manage_competition %}
+        <form method="post" action="{% url 'manage_sync' %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="btn btn-ghost btn-sm" type="submit">Обновить из MatchZy</button>
+        </form>
+      {% endif %}
+      {% if perms.server.start_scrim %}
+        <a class="btn btn-primary btn-sm" href="{% url 'manage_scrim' %}">Запустить скрим</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <form method="get" class="st-filters" data-auto-submit>
+    <div class="field">
+      <label class="label" for="filter-season">Сезон</label>
+      <select class="input" name="season" id="filter-season">
+        <option value="all" {% if season_all %}selected{% endif %}>Все сезоны</option>
+        {% for s in seasons %}
+          <option value="{{ s.pk }}" {% if not season_all and current_season and current_season.pk == s.pk %}selected{% endif %}>{{ s.name }}{% if s.is_active %} · активный{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="filter-team">Команда</label>
+      <select class="input" name="team" id="filter-team">
+        <option value="">Все команды</option>
+        {% for t in teams %}
+          <option value="{{ t.pk }}" {% if filters.team == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }} [{{ t.tag }}]</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="filter-map">Карта</label>
+      <select class="input" name="map" id="filter-map">
+        <option value="">Все карты</option>
+        {% for m in map_options %}
+          <option value="{{ m }}" {% if filters.map == m %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="label" for="filter-type">Тип</label>
+      <select class="input" name="type" id="filter-type">
+        <option value="">Все типы</option>
+        <option value="team" {% if filters.type == 'team' %}selected{% endif %}>Матч команд</option>
+        <option value="mix" {% if filters.type == 'mix' %}selected{% endif %}>Микс</option>
+        <option value="manual" {% if filters.type == 'manual' %}selected{% endif %}>Вне зачёта</option>
+      </select>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="{% url 'stats_matches' %}">Сбросить</a>
+  </form>
+
+  {% if matches %}
+    <section class="card">
+      <div class="card-body" style="padding-top: 4px;">
+        <div class="table-wrap">
+          <table class="table st-table">
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th>Матч</th>
+                <th class="num">Счёт</th>
+                <th>Карта</th>
+                <th>Тип</th>
+                <th>Сезон</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for match in matches %}
+                <tr>
+                  <td class="mono">{{ match.ended_at|date:"d.m.Y H:i" }}</td>
+                  <td>
+                    <a class="st-match-link" href="{% url 'stats_match' match.pk %}">
+                      <strong class="{% if match.winner_side == 1 %}st-winner{% endif %}">{{ match.display_team1_name }}</strong>
+                      <span class="dim">vs</span>
+                      <strong class="{% if match.winner_side == 2 %}st-winner{% endif %}">{{ match.display_team2_name }}</strong>
+                    </a>
+                  </td>
+                  <td class="num mono"><strong>{{ match.team1_score }} : {{ match.team2_score }}</strong></td>
+                  <td class="dim">{% for mp in match.maps.all %}{{ mp.map_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                  <td>
+                    {% if match.match_type == 'team' %}<span class="badge green">Командный</span>
+                    {% elif match.match_type == 'mix' %}<span class="badge purple">Микс</span>
+                    {% else %}<span class="badge gray">Вне зачёта</span>{% endif %}
+                    {% if match.is_counted %}<span class="badge blue">В зачёте</span>{% endif %}
+                  </td>
+                  <td class="dim">{% if match.season %}{{ match.season.name }}{% else %}—{% endif %}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if page_obj.has_other_pages %}
+          <div class="st-pagination">
+            {% if page_obj.has_previous %}
+              <a class="btn btn-ghost btn-sm" href="?{% if query_without_page %}{{ query_without_page }}&{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>
+            {% endif %}
+            <span class="dim">Страница {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+              <a class="btn btn-ghost btn-sm" href="?{% if query_without_page %}{{ query_without_page }}&{% endif %}page={{ page_obj.next_page_number }}">Вперёд →</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  {% else %}
+    <div class="empty st-empty-card">
+      <strong>Матчей не найдено</strong>
+      <span>Попробуйте снять фильтры или запустить первый скрим из панели.</span>
+    </div>
+  {% endif %}
+{% endblock %}

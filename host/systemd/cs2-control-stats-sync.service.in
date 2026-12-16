@@ -1,0 +1,9 @@
+[Unit]
+Description=CS2 Control MatchZy stats sync
+After=docker.service network.target cs2-control-helper.service
+Wants=cs2-control-helper.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=__PANEL_DIR__
+ExecStart=/usr/bin/docker compose exec -T web python manage.py sync_matchzy_stats

@@ -16,16 +16,29 @@ jobs:
         run: |
           bash -n install.sh bin/cs2-control bin/cs2-mode bin/cs2-update
           python3 -m py_compile bin/cs2-rcon host/helper.py
+          python3 -m compileall -q panel/app
       - name: Django check
         working-directory: panel
+        env:
+          DJANGO_SECRET_KEY: ci
+          DJANGO_DB_PATH: /tmp/ci.sqlite3
+          DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost,web,testserver
+          PANEL_SETUP_TOKEN: ci-token
         run: |
           pip install -r requirements.txt
           cd app
-          DJANGO_SECRET_KEY=ci DJANGO_DB_PATH=/tmp/ci.sqlite3 \
-          DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost,web,testserver \
-          PANEL_SETUP_TOKEN=ci-token \
           python manage.py check
-          DJANGO_SECRET_KEY=ci DJANGO_DB_PATH=/tmp/ci.sqlite3 \
           python manage.py makemigrations --check --dry-run
+      - name: Django tests
+        working-directory: panel
+        env:
+          DJANGO_SECRET_KEY: ci
+          DJANGO_DB_PATH: /tmp/ci-test.sqlite3
+          DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost,web,testserver
+          PANEL_SETUP_TOKEN: ci-token
+        run: |
+          pip install -r requirements.txt
+          cd app
+          python manage.py test -v 2
       - name: Installer dry-run
         run: ./install.sh --dry-run --yes --skip-cs2 --skip-panel || true

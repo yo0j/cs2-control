@@ -9,7 +9,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import services
 from .audit import log_action, mask_secrets
-from .models import AuditLog
+from .models import AuditLog, SiteSettings
 from .services import A2SError, HelperError
 
 
@@ -316,8 +316,24 @@ def settings_view(request):
         "scrim": overview.get("scrim", dict(DEFAULT_SCRIM_SETTINGS)),
         "vanilla_modes": vanilla_modes,
         "difficulty_choices": DIFFICULTY_CHOICES,
+        "site_settings": SiteSettings.load(),
     }
     return render(request, "server/settings.html", context)
+
+
+@login_required
+@permission_required("server.manage_settings", raise_exception=True)
+@require_POST
+def settings_security(request):
+    site = SiteSettings.load()
+    before = f"require_2fa_admins={site.require_2fa_admins}; registration_open={site.registration_open}"
+    site.require_2fa_admins = (request.POST.get("require_2fa_admins") or "").lower() in {"on", "1", "true", "yes"}
+    site.registration_open = (request.POST.get("registration_open") or "").lower() in {"on", "1", "true", "yes"}
+    site.save()
+    after = f"require_2fa_admins={site.require_2fa_admins}; registration_open={site.registration_open}"
+    log_action(request, "settings.security", target="security", detail=f"{before} -> {after}", success=True)
+    messages.success(request, "Настройки безопасности и регистрации сохранены.")
+    return redirect("settings_view")
 
 
 @login_required

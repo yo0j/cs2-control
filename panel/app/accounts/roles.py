@@ -21,7 +21,10 @@ PERMISSIONS = [
     ("view_backups", "Бэкапы", "Список и скачивание архивов конфигов"),
     ("view_audit", "Журнал действий", "Кто, что и когда делал в панели"),
     ("manage_users", "Пользователи и права", "Создание пользователей и выдача прав"),
-    ("manage_settings", "Настройки сервера", "Карта, правила скрима, боты в ванильных режимах"),
+    ("manage_settings", "Настройки сервера", "Карта, правила скрима, боты и безопасность"),
+    ("view_stats", "Статистика соревнований", "Команды, игроки, матчи и таблицы в панели"),
+    ("start_scrim", "Запуск скримов", "Выбор команд/микса и запуск матча в MatchZy"),
+    ("manage_competition", "Модерация соревнований", "Заявки команд, сезоны, правка матчей"),
 ]
 
 PERMISSION_CODENAMES = [p[0] for p in PERMISSIONS]
@@ -43,6 +46,8 @@ ROLE_PERMISSIONS = {
         "view_demos",
         "view_backups",
         "view_audit",
+        "view_stats",
+        "start_scrim",
     ],
     "viewer": [
         "view_dashboard",
@@ -50,6 +55,7 @@ ROLE_PERMISSIONS = {
         "view_logs",
         "view_demos",
         "view_backups",
+        "view_stats",
     ],
     "custom": [],
 }

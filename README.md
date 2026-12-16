@@ -5,13 +5,15 @@
 тренировки, скримов, Competitive, Casual и Deathmatch, каталогом раскаток,
 демками, RCON, бэкапами и управлением пользователями.
 
-Версия: `0.1.0` (см. `VERSION`, `CHANGELOG.md`).
+Версия: `0.2.0` (см. `VERSION`, `CHANGELOG.md`).
 
 > English: CS2 Control is an opinionated all-in-one installer and web panel for
 > a private team CS2 server (Ubuntu/Debian x86_64, systemd, Docker for panel).
 > Features: practice/scrim/competitive/casual/deathmatch modes, MatchZy +
 > NadeLauncher grenade lineups, RCON allowlist, demos, backups, logs, RBAC,
-> optional TOTP 2FA, first-run setup token. See `INSTALL.md` and `--help`.
+> optional TOTP 2FA, first-run setup token, public competitive portal with team
+> registration, seasons, MatchZy stats, and scrim launching. See `INSTALL.md`
+> and `--help`.
 
 ---
 
@@ -71,12 +73,36 @@ sudo ./install.sh --yes --server-name "My Team" --admin-steamid 7656119807218409
 - **Настройки (`/settings/`):** карта для текущего режима, правила скрима
   (ножевой раунд, playout, минимум ready, показ урона), боты в ванильных
   режимах (количество 0–30, сложность 0–3).
+- **Соревнования и статистика (0.2.0):**
+  - **Публичный портал** (`/stats/`, `/stats/teams/`, `/stats/players/`,
+    `/stats/matches/`) — без входа; таблица сезона, команды, профили игроков
+    с рейтингом/ADR/K/D/HS%/графиком, карточки матчей со статистикой по картам.
+    SteamID64 на публичных страницах скрыт.
+  - **Регистрация команд** (`/register/`) — публичная форма 5–7 игроков
+    (SteamID64, ник, роль капитан/игрок), ровно один капитан, секретный
+    кабинет `/register/team/<token>/` для статуса и правок до одобрения.
+  - **Модерация** (`/manage/teams/`) — одобрение/отклонение с причиной,
+    создание и правка составов, архив/восстановление, проверка конфликтов
+    SteamID. **Сезоны** (`/manage/seasons/`) — активный/закрытые, таблица
+    по сезону, очки 1/0, овертайм, тайбрейк по раундам/личным встречам.
+  - **Импорт MatchZy:** helper делает снапшот `matchzy.db`; импортируются
+    завершённые матчи после baseline (старые не бэкфиллятся). Ручные матчи —
+    «Вне зачёта», админ может привязать команды/сезон и поправить счёт/победителя.
+  - **Запуск скрима** (`/manage/scrim/`) — матч зарегистрированных команд
+    (выбор 5 стартующих из 5–7) или микс 5v5 (игроки онлайн/вручную,
+    авто-баланс по рейтингу + ручная правка/перемешивание); конфиг
+    загружается в MatchZy через `matchzy_loadmatch`, при необходимости с
+    подтверждённым переключением сервера в `scrim`.
 - **Пользователи и права:** роли Администратор / Оператор / Наблюдатель /
-  Настраиваемый + точечные права; временные пароли с обязательной сменой;
-  блокировка после 5 неудачных входов; опциональная 2FA (TOTP).
+  Настраиваемый + точечные права (`view_stats`, `start_scrim`,
+  `manage_competition` и др.); временные пароли с обязательной сменой;
+  блокировка после 5 неудачных входов + rate-limit по IP; 2FA (TOTP) —
+  включается в профиле, а в «Настройках → Безопасность» есть переключатель
+  обязательной 2FA для администраторов/операторов и открытой регистрации.
 - **Безопасность по умолчанию:** панель только в LAN (ufw + bind на LAN IP),
-  self-signed сертификат с SAN, RCON-пароль только на хосте (helper), веб-контейнер
-  без root/docker.sock/read-only rootfs, helper с allowlist действий и RCON.
+  self-signed сертификат с SAN, `/django-admin/` удалён, RCON-пароль только на
+  хосте (helper), веб-контейнер без root/docker.sock/read-only rootfs, helper с
+  allowlist действий и RCON; на публичных страницах нет SteamID64.
 - **Обслуживание:** `cs2-update` (SteamCMD, бэкапы, проверка игроков),
   еженедельный таймер, бэкапы конфигов/режимов/БД, `doctor`.
 - **CLI:** `cs2-control status|doctor|mode|update|backup|backups|logs|panel-*|admin|uninstall`.
@@ -146,8 +172,11 @@ sudo cs2-control uninstall [--purge] [-y]
 - Веб-контейнер работает от `cs2panel`, rootfs read-only, без `docker.sock`.
 - Helper слушает unix-сокет `root:cs2panel 0660`; группа `cs2` (игровой процесс)
   доступа к сокету не имеет.
-- `manage_settings` по умолчанию только у роли «Администратор»; можно выдать
-  вручную любому пользователю в разделе «Пользователи».
+  правок — `view_stats`, `start_scrim`, `manage_competition`.
+- Синхронизация статистики: `cs2-control-stats-sync.timer` каждые 2 минуты
+  запускает `manage.py sync_matchzy_stats` в контейнере `web` (снапшот
+  `matchzy.db` через helper); дополнительно страницы статистики обновляют
+  данные не чаще раза в минуту.
 
 ## Документация
 
@@ -180,10 +209,12 @@ cs2-control/
 ├── README.md, INSTALL.md, CHANGELOG.md, LICENSE, NOTICE.md
 ```
 
-## Ограничения 0.1.0
+## Ограничения 0.2.0
 
-- Только Ubuntu/Debian x86_64 с systemd; Windows/OpenWrt/macOS не поддерживаются.
-- Публичный доступ с Let's Encrypt не автоматизирован (LAN + self-signed).
+- Публичный доступ с Let's Encrypt не автоматизирован: портал `/stats/` и
+  регистрация `/register/` работают без входа, но панель пока слушает LAN IP
+  с self-signed сертификатом. Для публикации из интернета позже понадобится
+  домен/проброс 80/443 (или Cloudflare Tunnel).
 - Образ панели собирается локально; публикация в GHCR и обновление панели
   одной командой — следующий шаг.
 - Автообновление плагинов не реализовано; после обновления CS2 проверяйте

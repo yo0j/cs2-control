@@ -122,6 +122,10 @@
         "Сервер будет перезапущен. Обычно это занимает 15–40 секунд — страница обновится автоматически."
       );
     } else if (form.getAttribute("data-overlay-title")) {
+      const overlaySubmitter = form.getAttribute("data-overlay-submitter");
+      if (overlaySubmitter && (!event.submitter || event.submitter.value !== overlaySubmitter)) {
+        return;
+      }
       showOverlay(
         form.getAttribute("data-overlay-title"),
         form.getAttribute("data-overlay-text") || "Сервер будет перезапущен. Обычно это занимает 15–40 секунд."
@@ -145,10 +149,23 @@
   /* ------------------------------------------------------------------ */
   /* Auto-submit filters                                                 */
   /* ------------------------------------------------------------------ */
-  $$("form[data-auto-submit] select").forEach((select) => {
+  $$("form[data-auto-submit] select, select[data-auto-submit]").forEach((select) => {
     select.addEventListener("change", () => {
       const form = select.closest("form");
       if (form) form.submit();
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* Team roster: exactly one captain                                    */
+  /* ------------------------------------------------------------------ */
+  $$(".js-captain-select").forEach((select) => {
+    select.addEventListener("change", () => {
+      if (select.value !== "captain") return;
+      const form = select.closest("form") || document;
+      $$(".js-captain-select", form).forEach((other) => {
+        if (other !== select) other.value = "player";
+      });
     });
   });
 

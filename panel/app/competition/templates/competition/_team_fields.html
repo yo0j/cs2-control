@@ -1,0 +1,64 @@
+{% if form.non_field_errors %}
+  <div class="flash error" style="margin-bottom: 14px;"><span>{{ form.non_field_errors|join:" " }}</span></div>
+{% endif %}
+<div class="form-grid">
+  <div class="field">
+    <label class="label" for="{{ form.name.id_for_label }}">Название команды</label>
+    <input class="input" type="text" name="name" id="{{ form.name.id_for_label }}" value="{{ form.name.value|default:'' }}" maxlength="60" placeholder="например, Night Owls" required>
+    {% if form.name.errors %}<div class="errors"><ul>{% for e in form.name.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="label" for="{{ form.tag.id_for_label }}">Тег (2–5 символов)</label>
+    <input class="input" type="text" name="tag" id="{{ form.tag.id_for_label }}" value="{{ form.tag.value|default:'' }}" maxlength="5" placeholder="OWLS" required>
+    {% if form.tag.errors %}<div class="errors"><ul>{% for e in form.tag.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="label" for="{{ form.color.id_for_label }}">Цвет команды</label>
+    <div class="st-color-row">
+      <input class="st-color-input" type="color" name="color" id="{{ form.color.id_for_label }}" value="{{ form.color.value|default:'#ff9f1c' }}">
+      <span class="help" style="margin:0;">Используется в таблицах, карточках и матчах.</span>
+    </div>
+    {% if form.color.errors %}<div class="errors"><ul>{% for e in form.color.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  <div class="field">
+    <label class="label" for="{{ form.contact.id_for_label }}">Контакт капитана (необязательно)</label>
+    <input class="input" type="text" name="contact" id="{{ form.contact.id_for_label }}" value="{{ form.contact.value|default:'' }}" maxlength="120" placeholder="Telegram / Discord">
+    {% if form.contact.errors %}<div class="errors"><ul>{% for e in form.contact.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+</div>
+
+<div class="st-roster-head">
+  <div>
+    <h3>Состав команды</h3>
+    <p class="help" style="margin: 2px 0 0;">От 5 до 7 игроков. У всех одинаковые поля: SteamID64 и ник. Капитан — ровно один.</p>
+  </div>
+  <span class="badge blue">5–7 игроков</span>
+</div>
+<div class="st-roster-form">
+  {% for row in rows %}
+    <div class="st-roster-row {% if not row.required %}is-optional{% endif %}">
+      <div class="st-roster-num">
+        <span>{{ forloop.counter }}</span>
+        {% if not row.required %}<small>необязательно</small>{% endif %}
+      </div>
+      <div class="field">
+        <label class="label" for="{{ row.steamid.id_for_label }}">SteamID64</label>
+        <input class="input" type="text" name="{{ row.steamid.html_name }}" id="{{ row.steamid.id_for_label }}" value="{{ row.steamid_value }}" inputmode="numeric" autocomplete="off" maxlength="17" placeholder="76561198xxxxxxxxx" {% if row.required %}required{% endif %}>
+        {% if row.steamid.errors %}<div class="errors"><ul>{% for e in row.steamid.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+      </div>
+      <div class="field">
+        <label class="label" for="{{ row.nick.id_for_label }}">Ник в CS2</label>
+        <input class="input" type="text" name="{{ row.nick.html_name }}" id="{{ row.nick.id_for_label }}" value="{{ row.nick_value }}" maxlength="64" placeholder="Никнейм" {% if row.required %}required{% endif %}>
+        {% if row.nick.errors %}<div class="errors"><ul>{% for e in row.nick.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+      </div>
+      <div class="field">
+        <label class="label" for="{{ row.role.id_for_label }}">Роль</label>
+        <select class="input js-captain-select" name="{{ row.role.html_name }}" id="{{ row.role.id_for_label }}">
+          <option value="player" {% if row.role_value != 'captain' %}selected{% endif %}>Игрок</option>
+          <option value="captain" {% if row.role_value == 'captain' %}selected{% endif %}>Капитан</option>
+        </select>
+        {% if row.role.errors %}<div class="errors"><ul>{% for e in row.role.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</div>

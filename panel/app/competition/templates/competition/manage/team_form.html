@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'edit' %}Команда: {{ team.name }}{% else %}Новая команда{% endif %}{% endblock %}
+{% block page_id %}manage-team-form{% endblock %}
+{% block topbar_title %}Соревнования · команда{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">{% if mode == 'edit' %}Редактирование команды{% else %}Новая команда{% endif %}</h1>
+      <p class="page-sub">
+        {% if mode == 'edit' %}Изменения состава и данных команды. Статус: {{ team.status_label }}.{% else %}Команда будет создана сразу одобренной (без модерации).{% endif %}
+      </p>
+    </div>
+    <div class="page-actions">
+      {% if team and team.status == 'approved' %}
+        <a class="btn btn-ghost" href="{% url 'stats_team' team.slug %}">Публичная страница</a>
+      {% endif %}
+      <a class="btn btn-ghost" href="{% url 'manage_teams' %}">← К командам</a>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Данные команды и состав</h2>
+        <p class="card-sub">5–7 игроков, ровно один капитан. SteamID64 — 17 цифр; один SteamID может быть только в одной активной команде/заявке.</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <form method="post" action="">
+        {% csrf_token %}
+        {% include "competition/_team_fields.html" %}
+        <div class="form-actions" style="margin-top: 18px;">
+          <button class="btn btn-primary" type="submit">Сохранить</button>
+          <a class="btn btn-ghost" href="{% url 'manage_teams' %}">Отмена</a>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

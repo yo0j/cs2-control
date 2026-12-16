@@ -19,4 +19,5 @@ urlpatterns = [
     path("settings/map/", views.settings_map, name="settings_map"),
     path("settings/scrim/", views.settings_scrim, name="settings_scrim"),
     path("settings/bots/", views.settings_bots, name="settings_bots"),
+    path("settings/security/", views.settings_security, name="settings_security"),
 ]

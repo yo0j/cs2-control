@@ -1,0 +1,12 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Заявка отправлена{% endblock %}
+{% block page_id %}register{% endblock %}
+{% block content %}
+  <div class="st-empty-wrap">
+    <div class="empty st-empty-card">
+      <strong>Заявка отправлена</strong>
+      <span>Спасибо! Заявка поступила на модерацию администратору.</span>
+      <a class="btn btn-primary" href="{% url 'stats_overview' %}">На главную</a>
+    </div>
+  </div>
+{% endblock %}

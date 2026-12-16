@@ -1,0 +1,211 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Соревнования{% endblock %}
+{% block page_id %}stats-overview{% endblock %}
+{% block content %}
+  <section class="st-hero">
+    <div class="st-hero-main">
+      <span class="st-kicker">Соревновательный портал</span>
+      <h1>Таблицы, команды и статистика матчей</h1>
+      <p>Только соревновательные матчи MatchZy: результаты, составы, рейтинги и профили игроков. Данные обновляются автоматически после матчей.</p>
+      <div class="st-hero-tags">
+        {% if current_season %}
+          <span class="badge orange">Сезон: {{ current_season.name }}{% if current_season.is_active %} · активный{% endif %}</span>
+        {% else %}
+          <span class="badge gray">Сезон ещё не создан</span>
+        {% endif %}
+        <span class="badge green"><span class="dot green"></span> {{ server_hostname }}</span>
+        {% if registration_open %}
+          <a class="badge blue" href="{% url 'register_team' %}">Регистрация команд открыта</a>
+        {% else %}
+          <span class="badge gray">Регистрация закрыта</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="st-hero-side">
+      {% include "competition/public/_season_picker.html" with picker_id="overview" %}
+      {% if perms.server.manage_competition %}
+        <div class="st-hero-admin">
+          <a class="btn btn-ghost btn-sm" href="{% url 'manage_seasons' %}">Сезоны</a>
+          <a class="btn btn-ghost btn-sm" href="{% url 'manage_teams' %}">Модерация{% if pending_teams_count %} · {{ pending_teams_count }}{% endif %}</a>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if not seasons and perms.server.manage_competition %}
+    <div class="flash warning" style="margin-bottom: 18px;">
+      <span>Сезон ещё не создан. Создайте активный сезон, чтобы матчи попадали в таблицу. <a href="{% url 'manage_seasons' %}" style="text-decoration: underline;">Перейти к сезонам</a></span>
+    </div>
+  {% endif %}
+
+  <div class="st-tiles">
+    <div class="st-tile">
+      <span class="st-tile-label">Команд</span>
+      <strong>{{ counts.teams }}</strong>
+      <small>одобрено в сезоне</small>
+    </div>
+    <div class="st-tile">
+      <span class="st-tile-label">Игроков</span>
+      <strong>{{ counts.players }}</strong>
+      <small>сыграли матчи</small>
+    </div>
+    <div class="st-tile">
+      <span class="st-tile-label">Матчей</span>
+      <strong>{{ counts.matches }}</strong>
+      <small>завершено</small>
+    </div>
+    <div class="st-tile">
+      <span class="st-tile-label">Сезон</span>
+      <strong class="st-tile-text">{{ current_season.name|default:"—" }}</strong>
+      <small>{% if current_season and current_season.is_active %}идёт сейчас{% elif current_season %}архив{% else %}не выбран{% endif %}</small>
+    </div>
+  </div>
+
+  <div class="st-grid-main">
+    <section class="card st-standings-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Таблица сезона</h2>
+          <p class="card-sub">Победа — 1 очко, поражение — 0. Тайбрейк: разница раундов → выигранные раунды → личные встречи.</p>
+        </div>
+        {% if current_season %}
+          <span class="badge orange">{{ current_season.name }}</span>
+        {% endif %}
+      </div>
+      <div class="card-body" style="padding-top: 4px;">
+        {% if standings %}
+          <div class="table-wrap">
+            <table class="table st-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Команда</th>
+                  <th class="num">И</th>
+                  <th class="num">В</th>
+                  <th class="num">П</th>
+                  <th class="num">Очки</th>
+                  <th class="num">Раунды</th>
+                  <th class="num">±</th>
+                  <th>Форма</th>
+                  <th class="num">Elo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in standings %}
+                  <tr class="{% if forloop.counter <= 3 %}st-top-row{% endif %}">
+                    <td class="st-place">{{ row.place }}</td>
+                    <td>
+                      <a class="st-team-cell" href="{% url 'stats_team' row.team.slug %}">
+                        <span class="st-team-mark" style="--team-color: {{ row.team.color }};">{{ row.team.initials }}</span>
+                        <span>
+                          <strong>{{ row.team.name }}</strong>
+                          <small class="mono">{{ row.team.tag }}</small>
+                        </span>
+                      </a>
+                    </td>
+                    <td class="num">{{ row.played }}</td>
+                    <td class="num">{{ row.wins }}</td>
+                    <td class="num">{{ row.losses }}</td>
+                    <td class="num"><strong class="st-points">{{ row.points }}</strong></td>
+                    <td class="num mono">{{ row.rounds_for }}:{{ row.rounds_against }}</td>
+                    <td class="num mono {% if row.round_diff > 0 %}st-positive{% elif row.round_diff < 0 %}st-negative{% endif %}">{% if row.round_diff > 0 %}+{% endif %}{{ row.round_diff }}</td>
+                    <td>
+                      <span class="st-form">
+                        {% for f in row.form_display %}
+                          <span class="st-form-dot {{ f|lower }}" title="{% if f == 'W' %}Победа{% else %}Поражение{% endif %}">{{ f }}</span>
+                        {% empty %}
+                          <span class="dim">—</span>
+                        {% endfor %}
+                      </span>
+                    </td>
+                    <td class="num mono">{{ row.elo|floatformat:0 }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="empty">
+            <strong>Пока нет сыгранных матчей в зачёте</strong>
+            <span>Как только команды сыграют матч через панель, он появится в таблице.</span>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Последние матчи</h2>
+            <p class="card-sub">Свежие результаты сезона.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="{% url 'stats_matches' %}">Все матчи</a>
+        </div>
+        <div class="card-body st-list">
+          {% for match in recent_matches %}
+            <a class="st-match-row" href="{% url 'stats_match' match.pk %}">
+              <div class="st-match-meta">
+                <span>{{ match.ended_at|date:"d.m.Y" }}</span>
+                {% if match.match_type == 'team' %}<span class="badge green">Командный</span>
+                {% elif match.match_type == 'mix' %}<span class="badge purple">Микс</span>
+                {% else %}<span class="badge gray">Вне зачёта</span>{% endif %}
+              </div>
+              <div class="st-match-line">
+                <span class="st-match-team {% if match.winner_side == 1 %}winner{% endif %}">{{ match.display_team1_name }}</span>
+                <span class="st-match-score">{{ match.team1_score }} : {{ match.team2_score }}</span>
+                <span class="st-match-team right {% if match.winner_side == 2 %}winner{% endif %}">{{ match.display_team2_name }}</span>
+              </div>
+            </a>
+          {% empty %}
+            <div class="empty">
+              <strong>Матчей пока нет</strong>
+              <span>Запустите скрим из панели — результат появится здесь.</span>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Топ игроков</h2>
+            <p class="card-sub">По рейтингу: ADR, K/D, HS% и победы.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="{% url 'stats_players' %}">Все игроки</a>
+        </div>
+        <div class="card-body st-list">
+          {% for p in top_players %}
+            <a class="st-player-row" href="{% url 'stats_player' p.public_id %}">
+              <span class="st-avatar">{{ p.nickname|slice:":2" }}</span>
+              <span class="st-player-info">
+                <strong>{{ p.nickname }}</strong>
+                <small>{% if p.team %}{{ p.team.name }}{% else %}Без команды{% endif %} · {{ p.matches }} матч.</small>
+              </span>
+              <span class="st-player-metrics">
+                <strong>{{ p.rating|floatformat:1 }}</strong>
+                <small>{{ p.adr|floatformat:0 }} ADR · {{ p.kd|floatformat:2 }} K/D</small>
+              </span>
+            </a>
+          {% empty %}
+            <div class="empty">
+              <strong>Статистики игроков пока нет</strong>
+              <span>Она появится после первых импортированных матчей.</span>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      {% if registration_open %}
+        <section class="card st-cta-card">
+          <div class="card-body">
+            <span class="st-kicker">Капитан?</span>
+            <h2 class="card-title">Зарегистрируйте команду</h2>
+            <p class="card-sub">Состав 5–7 игроков, один капитан. Заявка попадёт на модерацию администратору, а по секретной ссылке можно следить за статусом и править состав до одобрения.</p>
+            <a class="btn btn-primary" href="{% url 'register_team' %}">Подать заявку</a>
+          </div>
+        </section>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

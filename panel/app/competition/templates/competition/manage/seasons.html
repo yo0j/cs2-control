@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Сезоны{% endblock %}
+{% block page_id %}manage-seasons{% endblock %}
+{% block topbar_title %}Соревнования · сезоны{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Сезоны</h1>
+      <p class="page-sub">Один активный сезон. Новые матчи и таблица привязываются к активному сезону; закрытые сезоны остаются в архиве.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{% url 'stats_overview' %}">Таблица сезона</a>
+      <a class="btn btn-ghost" href="{% url 'manage_teams' %}">Команды</a>
+    </div>
+  </div>
+
+  <div class="st-grid-main">
+    <section class="card">
+      <div class="card-head">
+        <div><h2 class="card-title">Список сезонов</h2><p class="card-sub">Всего: {{ seasons|length }}</p></div>
+      </div>
+      <div class="card-body" style="padding-top: 4px;">
+        {% if seasons %}
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Сезон</th><th>Период</th><th>Статус</th><th class="num">Матчей</th><th>Действия</th></tr></thead>
+              <tbody>
+                {% for season in seasons %}
+                  <tr>
+                    <td><strong>{{ season.name }}</strong></td>
+                    <td class="mono dim">
+                      {% if season.starts_at or season.ends_at %}
+                        {{ season.starts_at|date:"d.m.Y"|default:"…" }} — {{ season.ends_at|date:"d.m.Y"|default:"…" }}
+                      {% else %}—{% endif %}
+                    </td>
+                    <td>
+                      {% if season.is_active %}<span class="badge green"><span class="dot green"></span> Активен</span>
+                      {% else %}<span class="badge gray">Закрыт</span>{% endif %}
+                    </td>
+                    <td class="num">{{ season.matches_count }}</td>
+                    <td>
+                      <div class="st-action-row">
+                        {% if not season.is_active %}
+                          <form method="post" action="{% url 'manage_season_action' season.pk 'activate' %}">
+                            {% csrf_token %}
+                            <button class="btn btn-primary btn-sm" type="submit">Сделать активным</button>
+                          </form>
+                        {% else %}
+                          <form method="post" action="{% url 'manage_season_action' season.pk 'close' %}" data-confirm="Закрыть сезон «{{ season.name }}»? Новые матчи перестанут в него попадать, пока не выбран другой активный сезон.">
+                            {% csrf_token %}
+                            <button class="btn btn-ghost btn-sm" type="submit">Закрыть</button>
+                          </form>
+                        {% endif %}
+                        <a class="btn btn-ghost btn-sm" href="{% url 'manage_season_edit' season.pk %}">Изменить</a>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="empty">
+            <strong>Сезонов пока нет</strong>
+            <span>Создайте первый сезон справа — например, «Сезон 1».</span>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><div><h2 class="card-title">Новый сезон</h2><p class="card-sub">Название и даты (даты необязательны).</p></div></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'manage_season_create' %}">
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+            {{ form.name }}
+            {% if form.name.errors %}<div class="errors"><ul>{% for e in form.name.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label class="label" for="{{ form.starts_at.id_for_label }}">{{ form.starts_at.label }}</label>
+              {{ form.starts_at }}
+              {% if form.starts_at.errors %}<div class="errors"><ul>{% for e in form.starts_at.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.ends_at.id_for_label }}">{{ form.ends_at.label }}</label>
+              {{ form.ends_at }}
+              {% if form.ends_at.errors %}<div class="errors"><ul>{% for e in form.ends_at.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+          </div>
+          <label class="check-row" style="margin: 12px 0 16px;">
+            {{ form.is_active }}
+            <span>Сделать активным (предыдущий активный сезон будет закрыт)</span>
+          </label>
+          <button class="btn btn-primary" type="submit">Создать сезон</button>
+        </form>
+      </div>
+    </section>
+  </div>
+{% endblock %}

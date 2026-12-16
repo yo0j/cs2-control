@@ -1,0 +1,113 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Кабинет команды {{ team.name }}{% endblock %}
+{% block page_id %}register-cabinet{% endblock %}
+{% block content %}
+  <div class="st-breadcrumbs">
+    <a href="{% url 'register_team' %}">← Регистрация</a>
+    <span>· Кабинет команды</span>
+  </div>
+
+  {% if created %}
+    <div class="flash success" style="margin-bottom: 18px;">
+      <span><strong>Заявка отправлена!</strong> Сохраните секретную ссылку на этот кабинет — по ней можно следить за статусом и редактировать состав, пока заявка не одобрена.</span>
+    </div>
+  {% endif %}
+
+  <section class="st-team-hero" style="--team-color: {{ team.color }};">
+    <div class="st-team-hero-main">
+      <span class="st-team-monogram big">{{ team.initials }}</span>
+      <div>
+        <span class="st-kicker">Кабинет команды</span>
+        <h1>{{ team.name }} <small class="mono dim">{{ team.tag }}</small></h1>
+        <p>
+          {% if team.status == 'pending' %}<span class="badge orange">На модерации</span>
+          {% elif team.status == 'approved' %}<span class="badge green">Одобрена</span>
+          {% elif team.status == 'rejected' %}<span class="badge red">Отклонена</span>
+          {% else %}<span class="badge gray">В архиве</span>{% endif %}
+          <span class="dim"> · создана {{ team.created_at|date:"d.m.Y H:i" }}</span>
+        </p>
+        <div class="st-cabinet-link">
+          <span class="mono" id="cabinet-url">{{ cabinet_url }}</span>
+          <button class="copy-btn" type="button" data-copy-target="#cabinet-url">Копировать ссылку</button>
+        </div>
+      </div>
+    </div>
+    <div class="st-head-actions">
+      {% if team.status == 'approved' %}
+        <a class="btn btn-ghost btn-sm" href="{% url 'stats_team' team.slug %}">Публичная страница</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if team.status == 'rejected' %}
+    <div class="flash error" style="margin-bottom: 18px;">
+      <span><strong>Заявка отклонена.</strong> {% if team.rejection_reason %}Причина: {{ team.rejection_reason }}{% else %}Причина не указана.{% endif %} Исправьте данные и отправьте заново.</span>
+    </div>
+  {% elif team.status == 'pending' %}
+    <div class="flash info" style="margin-bottom: 18px;">
+      <span>Заявка на модерации. Пока она не одобрена, можно редактировать название, тег и состав — после сохранения заявка снова уйдёт на проверку.</span>
+    </div>
+  {% elif not can_edit %}
+    <div class="flash warning" style="margin-bottom: 18px;">
+      <span>Заявка уже одобрена. Изменения состава и данных команды теперь вносит только администратор.</span>
+    </div>
+  {% endif %}
+
+  {% if can_edit and form %}
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Данные команды и состав</h2>
+          <p class="card-sub">Изменения можно вносить до одобрения заявки.</p>
+        </div>
+        <span class="badge blue">5–7 игроков</span>
+      </div>
+      <div class="card-body">
+        <form method="post" action="{% url 'register_cabinet' token %}">
+          {% csrf_token %}
+          <input type="hidden" name="website" value="">
+          {% include "competition/_team_fields.html" %}
+          <div class="form-actions" style="margin-top: 18px;">
+            <button class="btn btn-primary" type="submit">Сохранить изменения</button>
+            <span class="help">После сохранения заявка получит статус «На модерации».</span>
+          </div>
+        </form>
+      </div>
+    </section>
+  {% else %}
+    <div class="st-grid-main">
+      <section class="card">
+        <div class="card-head">
+          <div><h2 class="card-title">Состав команды</h2><p class="card-sub">{{ members|length }} игроков</p></div>
+        </div>
+        <div class="card-body">
+          <div class="st-roster-list">
+            {% for member in members %}
+              <div class="st-roster-item">
+                <span class="st-avatar">{{ member.nickname|slice:":2" }}</span>
+                <div class="st-roster-info">
+                  <strong>{{ member.nickname }}</strong>
+                  <small>
+                    {% if member.is_captain %}<span class="badge orange">Капитан</span>{% else %}<span class="badge gray">Игрок</span>{% endif %}
+                    <span class="mono dim"> · {{ member.steam_id64 }}</span>
+                  </small>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Данные заявки</h2></div></div>
+        <div class="card-body">
+          <div class="kv">
+            <div class="kv-row"><span class="kv-key">Название</span><span class="kv-val">{{ team.name }}</span></div>
+            <div class="kv-row"><span class="kv-key">Тег</span><span class="kv-val">{{ team.tag }}</span></div>
+            <div class="kv-row"><span class="kv-key">Контакт капитана</span><span class="kv-val">{{ team.contact|default:"—" }}</span></div>
+            <div class="kv-row"><span class="kv-key">Статус</span><span class="kv-val">{{ team.status_label }}</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  {% endif %}
+{% endblock %}

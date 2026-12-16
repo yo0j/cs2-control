@@ -114,6 +114,47 @@
     </div>
 
     <div class="stack">
+      <section class="card" id="security-settings">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Безопасность и регистрация</h2>
+            <p class="card-sub">Публичная регистрация команд и требование 2FA для администраторов/операторов.</p>
+          </div>
+          {% if site_settings.require_2fa_admins %}
+            <span class="badge green">2FA обязательна</span>
+          {% else %}
+            <span class="badge gray">2FA по желанию</span>
+          {% endif %}
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'settings_security' %}">
+            {% csrf_token %}
+            <div class="switch-grid">
+              <label class="switch-item">
+                <input type="checkbox" name="registration_open" {% if site_settings.registration_open %}checked{% endif %}>
+                <span>
+                  <span class="switch-title">Открытая регистрация команд</span>
+                  <span class="switch-desc">Страница <span class="mono">/register/</span> принимает новые заявки. Одобрение всё равно вручную в разделе «Модерация команд».</span>
+                </span>
+              </label>
+              <label class="switch-item">
+                <input type="checkbox" name="require_2fa_admins" {% if site_settings.require_2fa_admins %}checked{% endif %}>
+                <span>
+                  <span class="switch-title">Требовать 2FA для администраторов и операторов</span>
+                  <span class="switch-desc">Пока выключено — 2FA можно включить в профиле каждому. Если включить, администраторы и операторы без TOTP будут перенаправлены на подключение приложения-аутентификатора.</span>
+                </span>
+              </label>
+            </div>
+            {% if site_settings.require_2fa_admins and not request.user.totp_active %}
+              <div class="flash warning" style="margin: 0 0 14px;">
+                <span>Требование 2FA включено, но у вашего аккаунта 2FA ещё не настроена — после сохранения настроек панель попросит её подключить. <a href="{% url 'totp' %}" style="text-decoration: underline;">Настроить 2FA</a></span>
+              </div>
+            {% endif %}
+            <button class="btn btn-primary" type="submit">Сохранить безопасность</button>
+          </form>
+        </div>
+      </section>
+
       <section class="card" id="bot-settings">
         <div class="card-head">
           <div>

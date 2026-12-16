@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Сезон: {{ season.name }}{% endblock %}
+{% block page_id %}manage-season-edit{% endblock %}
+{% block topbar_title %}Соревнования · сезон{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Сезон: {{ season.name }}</h1>
+      <p class="page-sub">Изменение названия, дат и активности сезона.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{% url 'manage_seasons' %}">← К сезонам</a>
+    </div>
+  </div>
+
+  <section class="card" style="max-width: 640px;">
+    <div class="card-body">
+      <form method="post" action="">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="flash error" style="margin-bottom: 14px;"><span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+        <div class="field">
+          <label class="label" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+          {{ form.name }}
+          {% if form.name.errors %}<div class="errors"><ul>{% for e in form.name.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label class="label" for="{{ form.starts_at.id_for_label }}">{{ form.starts_at.label }}</label>
+            {{ form.starts_at }}
+            {% if form.starts_at.errors %}<div class="errors"><ul>{% for e in form.starts_at.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+          </div>
+          <div class="field">
+            <label class="label" for="{{ form.ends_at.id_for_label }}">{{ form.ends_at.label }}</label>
+            {{ form.ends_at }}
+            {% if form.ends_at.errors %}<div class="errors"><ul>{% for e in form.ends_at.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+          </div>
+        </div>
+        <label class="check-row" style="margin: 12px 0 16px;">
+          {{ form.is_active }}
+          <span>Активный сезон (предыдущий активный будет закрыт)</span>
+        </label>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Сохранить</button>
+          <a class="btn btn-ghost" href="{% url 'manage_seasons' %}">Отмена</a>
+        </div>
+      </form>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,76 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Регистрация команды{% endblock %}
+{% block page_id %}register{% endblock %}
+{% block content %}
+  <div class="st-page-head">
+    <div>
+      <span class="st-kicker">Соревнования</span>
+      <h1>Регистрация команды</h1>
+      <p>Заполните заявку без создания аккаунта. После отправки вы получите секретную ссылку на кабинет команды.</p>
+    </div>
+    <div class="st-head-actions">
+      <a class="btn btn-ghost btn-sm" href="{% url 'stats_teams' %}">← К командам</a>
+    </div>
+  </div>
+
+  <div class="st-register-layout">
+    <section class="card st-register-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Заявка на регистрацию</h2>
+          <p class="card-sub">Все поля состава одинаковые: SteamID64, ник и роль (капитан или игрок).</p>
+        </div>
+        <span class="badge orange">Модерация админом</span>
+      </div>
+      <div class="card-body">
+        {% if error %}
+          <div class="flash error" style="margin-bottom: 16px;"><span>{{ error }}</span></div>
+        {% endif %}
+        {% if not registration_open %}
+          <div class="empty">
+            <strong>Регистрация команд временно закрыта</strong>
+            <span>Администратор отключил приём новых заявок. Попробуйте позже.</span>
+          </div>
+        {% else %}
+          <form method="post" action="{% url 'register_team' %}" data-confirm="Отправить заявку на модерацию? Проверьте SteamID64 и ники — после отправки изменить заявку можно будет только по секретной ссылке.">
+            {% csrf_token %}
+            <div class="st-hp" aria-hidden="true">
+              <label>Не заполняйте это поле <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+            </div>
+            {% include "competition/_team_fields.html" %}
+            <div class="form-actions" style="margin-top: 18px;">
+              <button class="btn btn-primary" type="submit">Отправить заявку</button>
+              <span class="help">После отправки откроется секретная страница-кабинет. Сохраните её ссылку!</span>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Как это работает</h2></div></div>
+        <div class="card-body">
+          <ol class="st-steps">
+            <li><strong>Заполните состав.</strong> От 5 до 7 игроков, укажите SteamID64 (17 цифр) и ник каждого. Один игрок — одна команда.</li>
+            <li><strong>Выберите капитана.</strong> В команде ровно один капитан — выберите роль «Капитан» в его строке.</li>
+            <li><strong>Отправьте на модерацию.</strong> Заявка получит статус «На модерации».</li>
+            <li><strong>Сохраните ссылку-кабинет.</strong> По ней можно смотреть статус и исправлять состав, пока заявка не одобрена.</li>
+            <li><strong>После одобрения</strong> команда появляется на портале и может играть скримы. Изменения состава — через администратора.</li>
+          </ol>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Правила соревнований</h2></div></div>
+        <div class="card-body">
+          <div class="kv">
+            <div class="kv-row"><span class="kv-key">Формат</span><span class="kv-val">5v5, MatchZy, овертайм обязателен</span></div>
+            <div class="kv-row"><span class="kv-key">Очки</span><span class="kv-val">победа — 1, поражение — 0</span></div>
+            <div class="kv-row"><span class="kv-key">Тайбрейк</span><span class="kv-val">разница раундов → раунды → личные встречи</span></div>
+            <div class="kv-row"><span class="kv-key">Сезоны</span><span class="kv-val">таблицы и статистика по сезонам</span></div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+{% endblock %}

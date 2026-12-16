@@ -6,6 +6,7 @@ server operations. The web container never gets root, docker.sock or a shell.
 """
 from __future__ import annotations
 
+import base64
 import grp
 import json
 import os
@@ -14,9 +15,11 @@ import shutil
 import signal
 import socket
 import socketserver
+import sqlite3
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -43,6 +46,16 @@ BOT_OVERRIDE_FILES = {
 SCRIM_MODE = "scrim"
 MAPS_DIR = os.environ.get("CS2_MAPS_DIR", f"{SERVER_DIR}/game/csgo/maps")
 MAP_RE = re.compile(r"^(de|cs)_[a-z0-9_]+$")
+MATCHZY_PLUGIN_DIR = os.environ.get(
+    "CS2_MATCHZY_PLUGIN_DIR",
+    f"{SERVER_DIR}/game/csgo/addons/counterstrikesharp/plugins/MatchZy",
+)
+MATCHZY_DB = os.path.join(MATCHZY_PLUGIN_DIR, "matchzy.db")
+MATCHZY_MATCH_DIR = os.environ.get("CS2_MATCHZY_MATCH_DIR", f"{SERVER_DIR}/game/csgo/MatchZy")
+MAX_MATCHZY_SNAPSHOT_BYTES = 64 * 1024 * 1024
+MATCH_CONFIG_NAME_RE = re.compile(r"^cc-[0-9]+\.json$")
+ONLINE_RE = re.compile(r'"([^"]*)<(\d+)><\[U:1:(\d+)\]><[^>]*>"\s+(connected, address|disconnected)')
+JOURNAL_PID_RE = re.compile(r"\b(?:bash|sh|cs2|cs2\.sh)\[(\d+)\]:")
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -578,6 +591,188 @@ def rcon_action(params: dict) -> dict:
 
 
 # --------------------------------------------------------------------------
+# MatchZy: stats snapshot, online players, scrim status/load
+# --------------------------------------------------------------------------
+
+def matchzy_snapshot(_params: dict) -> dict:
+    db_path = Path(MATCHZY_DB)
+    if not db_path.is_file():
+        raise HelperError("MatchZy database not found")
+    fd, tmp_name = tempfile.mkstemp(prefix="matchzy-snapshot-", suffix=".db")
+    os.close(fd)
+    try:
+        try:
+            src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=10)
+        except sqlite3.Error as exc:
+            raise HelperError(f"cannot open matchzy.db: {exc}") from exc
+        try:
+            dst = sqlite3.connect(tmp_name)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        except sqlite3.Error as exc:
+            raise HelperError(f"cannot snapshot matchzy.db: {exc}") from exc
+        finally:
+            src.close()
+        size = os.path.getsize(tmp_name)
+        if size > MAX_MATCHZY_SNAPSHOT_BYTES:
+            raise HelperError("matchzy.db snapshot is too large")
+        data = Path(tmp_name).read_bytes()
+        return {
+            "snapshot_b64": base64.b64encode(data).decode("ascii"),
+            "size": size,
+            "mtime": db_path.stat().st_mtime,
+        }
+    finally:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+
+
+def _extract_json_object(text: str) -> dict | None:
+    if not text:
+        return None
+    decoder = json.JSONDecoder()
+    for index, ch in enumerate(text):
+        if ch != "{":
+            continue
+        try:
+            obj, _end = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            return obj
+    return None
+
+
+def scrim_status(_params: dict) -> dict:
+    mode = current_mode()
+    try:
+        output = rcon_exec("get5_status")
+    except HelperError as exc:
+        return {"mode": mode, "status": None, "raw": "", "error": str(exc)}
+    return {"mode": mode, "status": _extract_json_object(output), "raw": output[-3000:], "error": ""}
+
+
+def scrim_loadmatch(params: dict) -> dict:
+    filename = str(params.get("filename", "")).strip()
+    base = filename[len("MatchZy/"):] if filename.startswith("MatchZy/") else filename
+    if not MATCH_CONFIG_NAME_RE.fullmatch(base):
+        raise HelperError("Invalid match config filename")
+    config = params.get("config")
+    if not isinstance(config, dict):
+        raise HelperError("Invalid match config")
+    for key in ("maplist", "team1", "team2", "num_maps", "matchid"):
+        if key not in config:
+            raise HelperError(f"Match config is missing {key}")
+    matchid = config.get("matchid")
+    if isinstance(matchid, bool) or not isinstance(matchid, int) or matchid <= 0:
+        raise HelperError("Match config matchid must be a positive integer")
+    payload = json.dumps(config, ensure_ascii=False, separators=(",", ":"))
+    if len(payload.encode("utf-8")) > 256 * 1024:
+        raise HelperError("Match config is too large")
+
+    target_dir = Path(MATCHZY_MATCH_DIR)
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HelperError(f"cannot create match config dir: {exc}") from exc
+    target = target_dir / base
+    tmp = target.with_name(target.name + ".tmp")
+    try:
+        tmp.write_text(payload, encoding="utf-8")
+        try:
+            st = (Path(SERVER_DIR) / "game" / "csgo").stat()
+            os.chown(tmp, st.st_uid, st.st_gid)
+        except OSError:
+            pass
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, target)
+    except OSError as exc:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise HelperError(f"cannot write match config: {exc}") from exc
+
+    rel = f"MatchZy/{base}"
+    loaded = False
+    status_obj = None
+    last_raw = ""
+    last_error = ""
+    attempts = 0
+    for attempts in range(1, 13):
+        try:
+            rcon_exec(f"matchzy_loadmatch {rel}")
+        except HelperError as exc:
+            last_error = str(exc)
+        try:
+            raw = rcon_exec("get5_status")
+            last_raw = raw
+            status_obj = _extract_json_object(raw)
+            if isinstance(status_obj, dict) and status_obj.get("matchid") is not None:
+                try:
+                    if int(status_obj["matchid"]) == matchid:
+                        loaded = True
+                        break
+                except (TypeError, ValueError):
+                    pass
+        except HelperError as exc:
+            last_error = str(exc)
+        if attempts < 12:
+            time.sleep(1.5)
+    return {
+        "loaded": loaded,
+        "filename": rel,
+        "attempts": attempts,
+        "output": last_raw[-3000:],
+        "status": status_obj,
+        "error": last_error,
+    }
+
+
+def players_online(_params: dict) -> dict:
+    try:
+        proc = run_cmd(
+            ["journalctl", "-u", SERVICE, "-b", "-n", "6000", "--no-pager", "--output=short-iso"],
+            timeout=15,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HelperError("journalctl timed out") from exc
+    players: dict[int, dict] = {}
+    last_pid: str | None = None
+    for line in (proc.stdout or "").splitlines():
+        pid_match = JOURNAL_PID_RE.search(line)
+        if pid_match:
+            pid = pid_match.group(1)
+            if last_pid is not None and pid != last_pid:
+                players.clear()
+            last_pid = pid
+        match = ONLINE_RE.search(line)
+        if not match:
+            continue
+        name, _uid, account_id_raw, action = match.groups()
+        try:
+            account_id = int(account_id_raw)
+        except ValueError:
+            continue
+        if account_id <= 0:
+            continue
+        if action.startswith("connected"):
+            clean_name = ANSI_RE.sub("", name).strip()[:64] or f"Player {account_id}"
+            players[account_id] = {
+                "steam_id64": str(76561197960265728 + account_id),
+                "account_id": account_id,
+                "name": clean_name,
+            }
+        else:
+            players.pop(account_id, None)
+    return {"players": list(players.values())}
+
+
+# --------------------------------------------------------------------------
 # logs
 # --------------------------------------------------------------------------
 
@@ -635,6 +830,14 @@ def dispatch(action: str, params: dict) -> dict:
         return rcon_action(params)
     if action == "logs":
         return logs_action(params)
+    if action == "stats.matchzy_snapshot":
+        return matchzy_snapshot(params)
+    if action == "players.online":
+        return players_online(params)
+    if action == "scrim.status":
+        return scrim_status(params)
+    if action == "scrim.loadmatch":
+        return scrim_loadmatch(params)
     raise HelperError(f"Unknown action: {action!r}")
 
 

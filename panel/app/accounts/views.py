@@ -22,7 +22,8 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from server.audit import log_action
+from server.audit import log_action, client_ip
+from server.throttle import rate_limit_reset, rate_limit_status, rate_limit_record
 
 from .forms import (
     PanelPasswordChangeForm,
@@ -44,6 +45,8 @@ User = get_user_model()
 
 MAX_FAILED_ATTEMPTS = 5
 LOCK_MINUTES = 5
+LOGIN_IP_LIMIT = 15
+LOGIN_IP_WINDOW_SECONDS = 600
 
 
 def _safe_next(request, candidate: str | None) -> str:
@@ -106,43 +109,51 @@ def login_view(request):
     if request.method == "POST":
         username = (request.POST.get("username") or "").strip()
         password = request.POST.get("password") or ""
-        candidate = User.objects.filter(username__iexact=username).first()
-        now = timezone.now()
-        if candidate and candidate.locked_until and candidate.locked_until > now:
-            remaining = int((candidate.locked_until - now).total_seconds() // 60) + 1
-            error = f"Слишком много попыток входа. Попробуйте через {remaining} мин."
+        ip = client_ip(request)
+        allowed, retry_after = rate_limit_status("login_fail", ip, LOGIN_IP_LIMIT, LOGIN_IP_WINDOW_SECONDS)
+        if not allowed:
+            minutes = max(1, (retry_after + 59) // 60)
+            error = f"Слишком много неудачных попыток входа с этого IP. Попробуйте через {minutes} мин."
         else:
-            user = authenticate(
-                request,
-                username=candidate.username if candidate else username,
-                password=password,
-            )
-            if user is None:
-                if candidate:
-                    candidate.failed_login_count += 1
-                    if candidate.failed_login_count >= MAX_FAILED_ATTEMPTS:
-                        candidate.failed_login_count = 0
-                        candidate.locked_until = now + timedelta(minutes=LOCK_MINUTES)
-                        error = f"Слишком много попыток входа. Вход заблокирован на {LOCK_MINUTES} минут."
+            candidate = User.objects.filter(username__iexact=username).first()
+            now = timezone.now()
+            if candidate and candidate.locked_until and candidate.locked_until > now:
+                remaining = int((candidate.locked_until - now).total_seconds() // 60) + 1
+                error = f"Слишком много попыток входа. Попробуйте через {remaining} мин."
+            else:
+                user = authenticate(
+                    request,
+                    username=candidate.username if candidate else username,
+                    password=password,
+                )
+                if user is None:
+                    rate_limit_record("login_fail", ip, LOGIN_IP_WINDOW_SECONDS)
+                    if candidate:
+                        candidate.failed_login_count += 1
+                        if candidate.failed_login_count >= MAX_FAILED_ATTEMPTS:
+                            candidate.failed_login_count = 0
+                            candidate.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+                            error = f"Слишком много попыток входа. Вход заблокирован на {LOCK_MINUTES} минут."
+                        else:
+                            error = "Неверный логин или пароль."
+                        candidate.save(update_fields=["failed_login_count", "locked_until"])
                     else:
                         error = "Неверный логин или пароль."
-                    candidate.save(update_fields=["failed_login_count", "locked_until"])
                 else:
-                    error = "Неверный логин или пароль."
-            else:
-                user.failed_login_count = 0
-                user.locked_until = None
-                user.save(update_fields=["failed_login_count", "locked_until"])
-                if user.totp_active:
-                    request.session["pre_otp_user_id"] = user.pk
-                    request.session["pre_otp_next"] = next_url
-                    request.session["pre_otp_attempts"] = 0
-                    return redirect("otp_verify")
-                auth_login(request, user)
-                log_action(request, "auth.login", target=user.username, detail="Вход по паролю")
-                if user.must_change_password:
-                    return redirect("password_change")
-                return redirect(_safe_next(request, next_url))
+                    rate_limit_reset("login_fail", ip)
+                    user.failed_login_count = 0
+                    user.locked_until = None
+                    user.save(update_fields=["failed_login_count", "locked_until"])
+                    if user.totp_active:
+                        request.session["pre_otp_user_id"] = user.pk
+                        request.session["pre_otp_next"] = next_url
+                        request.session["pre_otp_attempts"] = 0
+                        return redirect("otp_verify")
+                    auth_login(request, user)
+                    log_action(request, "auth.login", target=user.username, detail="Вход по паролю")
+                    if user.must_change_password:
+                        return redirect("password_change")
+                    return redirect(_safe_next(request, next_url))
 
     return render(
         request,
@@ -166,6 +177,7 @@ def otp_verify_view(request):
         if code.isdigit() and pyotp.TOTP(user.totp_secret).verify(code, valid_window=1):
             next_url = request.session.get("pre_otp_next") or ""
             _clear_pre_otp(request)
+            rate_limit_reset("login_fail", client_ip(request))
             user.failed_login_count = 0
             user.locked_until = None
             user.save(update_fields=["failed_login_count", "locked_until"])

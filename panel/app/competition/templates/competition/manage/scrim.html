@@ -1,0 +1,375 @@
+{% extends "base.html" %}
+{% block title %}Запуск скрима{% endblock %}
+{% block page_id %}manage-scrim{% endblock %}
+{% block topbar_title %}Соревнования · запуск скрима{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Запуск скрима</h1>
+      <p class="page-sub">Матч 5v5 через MatchZy: зарегистрированные команды или микс с авто-балансом и ручной правкой.</p>
+    </div>
+    <div class="page-actions">
+      <span class="badge {% if current_mode == 'scrim' %}green{% else %}orange{% endif %}">Режим сервера: {{ current_mode }}</span>
+      {% if active_season %}
+        <span class="badge blue">Сезон: {{ active_season.name }}</span>
+      {% else %}
+        <span class="badge gray">Нет активного сезона</span>
+      {% endif %}
+      <a class="btn btn-ghost btn-sm" href="{% url 'stats_matches' %}">Матчи</a>
+    </div>
+  </div>
+
+  {% if error %}
+    <div class="flash error" style="margin-bottom: 16px;"><span>{{ error }}</span></div>
+  {% endif %}
+  {% if not active_season %}
+    <div class="flash warning" style="margin-bottom: 16px;">
+      <span>Активный сезон не выбран — матч не попадёт в таблицу, пока сезон не создан/активирован. <a href="{% url 'manage_seasons' %}" style="text-decoration: underline;">Перейти к сезонам</a></span>
+    </div>
+  {% endif %}
+
+  <section class="card" style="margin-bottom: 18px;">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Текущий матч на сервере</h2>
+        <p class="card-sub">Статус MatchZy в реальном времени (get5_status).</p>
+      </div>
+      <span class="badge {% if current_mode == 'scrim' %}green{% else %}gray{% endif %}">{{ current_mode }}</span>
+    </div>
+    <div class="card-body">
+      {% with st=scrim_status.status %}
+        {% if st and st.gamestate and st.gamestate != 'none' %}
+          <div class="st-live-status">
+            <div class="st-live-team">
+              <span class="st-kicker">Team 1 · {{ st.team1.side|default:"—" }}</span>
+              <strong>{{ st.team1.name|default:"—" }}</strong>
+              <span class="dim">
+                Серия: {{ st.team1.series_score|default:0 }} · Карта: {{ st.team1.current_map_score|default:0 }}
+                · Онлайн: {{ st.team1.connected_clients|default:0 }}
+                {% if st.team1.ready %}· <span class="badge green">Ready</span>{% else %}· <span class="badge gray">Не ready</span>{% endif %}
+              </span>
+            </div>
+            <div class="st-live-mid">
+              <span class="badge orange">{{ st.gamestate }}</span>
+              <span class="dim mono">matchid {{ st.matchid }}</span>
+              {% if st.loaded_config_file %}<span class="dim mono" style="font-size: 11px;">{{ st.loaded_config_file }}</span>{% endif %}
+              {% if loaded_match_pk %}<a class="btn btn-ghost btn-sm" href="{% url 'stats_match' loaded_match_pk %}">Страница матча</a>{% endif %}
+            </div>
+            <div class="st-live-team right">
+              <span class="st-kicker">Team 2 · {{ st.team2.side|default:"—" }}</span>
+              <strong>{{ st.team2.name|default:"—" }}</strong>
+              <span class="dim">
+                Серия: {{ st.team2.series_score|default:0 }} · Карта: {{ st.team2.current_map_score|default:0 }}
+                · Онлайн: {{ st.team2.connected_clients|default:0 }}
+                {% if st.team2.ready %}· <span class="badge green">Ready</span>{% else %}· <span class="badge gray">Не ready</span>{% endif %}
+              </span>
+            </div>
+          </div>
+        {% else %}
+          <div class="empty" style="padding: 18px 12px;">
+            <strong>Матч не загружен</strong>
+            <span>Запустите скрим команд или микс ниже — конфиг автоматически загрузится в MatchZy.{% if scrim_status.error %} <span class="dim">({{ scrim_status.error }})</span>{% endif %}</span>
+          </div>
+        {% endif %}
+      {% endwith %}
+    </div>
+  </section>
+
+  <div class="st-tabs" style="margin-bottom: 18px;">
+    <a class="st-tab {% if variant == 'teams' %}active{% endif %}" href="{% url 'manage_scrim' %}?mode=teams">Зарегистрированные команды</a>
+    <a class="st-tab {% if variant == 'mix' %}active{% endif %}" href="{% url 'manage_scrim' %}?mode=mix">Микс 5v5</a>
+  </div>
+
+  {% if variant == 'teams' %}
+    {% if step == 2 %}
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">{{ team_a.name }} <span class="dim">vs</span> {{ team_b.name }}</h2>
+            <p class="card-sub">Выберите по 5 стартующих из каждого ростера. Карта: <span class="mono">{{ selected_map }}</span>{% if knife_round %} · ножевой раунд включён{% else %} · без ножевого раунда{% endif %}. Овертайм включён принудительно.</p>
+          </div>
+          <span class="badge blue">5v5 · MatchZy</span>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'manage_scrim' %}" data-overlay-title="Загружаем матч в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в scrim и перезапускается (~30–40 секунд), затем матч загрузится в MatchZy.{% else %}Загружаем конфиг матча в MatchZy.{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="variant" value="teams">
+            <input type="hidden" name="action" value="launch_teams">
+            <input type="hidden" name="team_a_id" value="{{ team_a.pk }}">
+            <input type="hidden" name="team_b_id" value="{{ team_b.pk }}">
+            <input type="hidden" name="map" value="{{ selected_map }}">
+            <div class="st-mix-preview">
+              <div class="st-mix-team">
+                <div class="st-mix-team-head" style="--team-color: {{ team_a.color }};">
+                  <span class="st-team-mark" style="--team-color: {{ team_a.color }};">{{ team_a.initials }}</span>
+                  <div><strong>{{ team_a.name }}</strong><small class="mono">{{ team_a.tag }} · выберите 5</small></div>
+                </div>
+                <div class="st-pick-list">
+                  {% for m in members_a %}
+                    <label class="st-pick-item">
+                      <input type="checkbox" name="team_a_players" value="{{ m.steam_id64 }}" {% if m.steam_id64 in selected_a %}checked{% endif %}>
+                      <span class="st-avatar">{{ m.nickname|slice:":2" }}</span>
+                      <span class="st-pick-info">
+                        <strong>{{ m.nickname }}</strong>
+                        <small>{% if m.is_captain %}<span class="badge orange">Капитан</span>{% else %}<span class="badge gray">Игрок</span>{% endif %}</small>
+                      </span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="st-mix-team">
+                <div class="st-mix-team-head" style="--team-color: {{ team_b.color }};">
+                  <span class="st-team-mark" style="--team-color: {{ team_b.color }};">{{ team_b.initials }}</span>
+                  <div><strong>{{ team_b.name }}</strong><small class="mono">{{ team_b.tag }} · выберите 5</small></div>
+                </div>
+                <div class="st-pick-list">
+                  {% for m in members_b %}
+                    <label class="st-pick-item">
+                      <input type="checkbox" name="team_b_players" value="{{ m.steam_id64 }}" {% if m.steam_id64 in selected_b %}checked{% endif %}>
+                      <span class="st-avatar">{{ m.nickname|slice:":2" }}</span>
+                      <span class="st-pick-info">
+                        <strong>{{ m.nickname }}</strong>
+                        <small>{% if m.is_captain %}<span class="badge orange">Капитан</span>{% else %}<span class="badge gray">Игрок</span>{% endif %}</small>
+                      </span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+            {% if needs_switch %}
+              <label class="check-row st-switch-confirm">
+                <input type="checkbox" name="confirm_switch" value="1" required>
+                <span>Сервер сейчас в режиме <strong>{{ current_mode }}</strong> — переключить его в <strong>scrim</strong> и перезапустить (обычно 30–40 секунд, текущая игра прервётся).</span>
+              </label>
+            {% endif %}
+            <div class="form-actions" style="margin-top: 18px;">
+              <button class="btn btn-primary" type="submit">Загрузить матч в MatchZy</button>
+              <a class="btn btn-ghost" href="{% url 'manage_scrim' %}?mode=teams">← Выбрать другие команды</a>
+            </div>
+            <div class="help" style="margin-top: 10px;">
+              После загрузки игроки подключаются к серверу, автоматически попадают в свою команду и пишут <span class="mono">.ready</span>. Дальше — ножевой раунд/стороны по настройкам скрима. Результат и статистика появятся после завершения матча.
+            </div>
+          </form>
+        </div>
+      </section>
+    {% else %}
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Матч зарегистрированных команд</h2>
+            <p class="card-sub">Выберите две одобренные команды и карту. На следующем шаге можно выбрать по 5 стартующих.</p>
+          </div>
+          <span class="badge green">Командный зачёт</span>
+        </div>
+        <div class="card-body">
+          {% if teams|length < 2 %}
+            <div class="empty">
+              <strong>Нужны минимум две одобренные команды</strong>
+              <span>Одобрите заявки в разделе «Модерация» или создайте команды вручную.</span>
+              <a class="btn btn-primary" href="{% url 'manage_teams' %}">Команды и заявки</a>
+            </div>
+          {% else %}
+            <form method="post" action="{% url 'manage_scrim' %}">
+              {% csrf_token %}
+              <input type="hidden" name="variant" value="teams">
+              <input type="hidden" name="action" value="prepare_teams">
+              <div class="form-grid">
+                <div class="field">
+                  <label class="label" for="id_team_a_id">Команда A</label>
+                  <select class="input" name="team_a_id" id="id_team_a_id" required>
+                    <option value="">— выберите команду —</option>
+                    {% for t in teams %}
+                      <option value="{{ t.pk }}" {% if selected_a == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }} [{{ t.tag }}] · {{ t.members.all|length }} игр.</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="label" for="id_team_b_id">Команда B</label>
+                  <select class="input" name="team_b_id" id="id_team_b_id" required>
+                    <option value="">— выберите команду —</option>
+                    {% for t in teams %}
+                      <option value="{{ t.pk }}" {% if selected_b == t.pk|stringformat:"s" %}selected{% endif %}>{{ t.name }} [{{ t.tag }}] · {{ t.members.all|length }} игр.</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="label" for="id_map">Карта</label>
+                  <select class="input" name="map" id="id_map" required>
+                    {% for m in maps %}
+                      <option value="{{ m }}" {% if m == selected_map %}selected{% endif %}>{{ m }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+              <div class="form-actions" style="margin-top: 16px;">
+                <button class="btn btn-primary" type="submit">Показать составы →</button>
+              </div>
+            </form>
+          {% endif %}
+        </div>
+      </section>
+    {% endif %}
+  {% else %}
+    {% if step == 'preview' and draft %}
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Предпросмотр микса</h2>
+            <p class="card-sub">Состав подобран змейкой по рейтингу игроков. Всё можно поправить вручную: имена команд, карту, игроков в командах; затем пересчитать баланс или перемешать заново.</p>
+          </div>
+          <span class="badge purple">Микс · вне зачёта</span>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'manage_scrim' %}" data-overlay-submitter="mix_launch" data-overlay-title="Загружаем микс в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в scrim и перезапускается (~30–40 секунд), затем микс загрузится в MatchZy.{% else %}Загружаем конфиг микса в MatchZy.{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="variant" value="mix">
+            <div class="form-grid">
+              <div class="field">
+                <label class="label" for="id_team1_name">Название Team A</label>
+                <input class="input" type="text" name="team1_name" id="id_team1_name" maxlength="40" value="{{ draft.team1_name }}">
+              </div>
+              <div class="field">
+                <label class="label" for="id_team2_name">Название Team B</label>
+                <input class="input" type="text" name="team2_name" id="id_team2_name" maxlength="40" value="{{ draft.team2_name }}">
+              </div>
+              <div class="field">
+                <label class="label" for="id_map">Карта</label>
+                <select class="input" name="map" id="id_map">
+                  {% for m in maps %}
+                    <option value="{{ m }}" {% if m == selected_map %}selected{% endif %}>{{ m }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="st-mix-preview" style="margin-top: 16px;">
+              <div class="st-mix-team">
+                <div class="st-mix-team-head">
+                  <span class="st-team-mark" style="--team-color: #ff9f1c;">A</span>
+                  <div><strong>{{ draft.team1_name }}</strong><small>5 игроков</small></div>
+                </div>
+                <div class="st-mix-roster">
+                  {% for p in team1_players %}
+                    <div class="st-mix-player">
+                      <span class="st-avatar">{{ p.name|slice:":2" }}</span>
+                      <div class="st-mix-player-info">
+                        <strong>{{ p.name }}</strong>
+                        <small class="mono">{{ p.steam_id64 }}</small>
+                      </div>
+                      <span class="badge blue">Рейтинг {{ p.rating|floatformat:1 }}</span>
+                      <select class="input input-sm st-team-select" name="team_{{ p.steam_id64 }}" aria-label="Команда игрока {{ p.name }}">
+                        <option value="1" selected>Team A</option>
+                        <option value="2">Team B</option>
+                      </select>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="st-mix-team">
+                <div class="st-mix-team-head">
+                  <span class="st-team-mark" style="--team-color: #4ea1ff;">B</span>
+                  <div><strong>{{ draft.team2_name }}</strong><small>5 игроков</small></div>
+                </div>
+                <div class="st-mix-roster">
+                  {% for p in team2_players %}
+                    <div class="st-mix-player">
+                      <span class="st-avatar">{{ p.name|slice:":2" }}</span>
+                      <div class="st-mix-player-info">
+                        <strong>{{ p.name }}</strong>
+                        <small class="mono">{{ p.steam_id64 }}</small>
+                      </div>
+                      <span class="badge blue">Рейтинг {{ p.rating|floatformat:1 }}</span>
+                      <select class="input input-sm st-team-select" name="team_{{ p.steam_id64 }}" aria-label="Команда игрока {{ p.name }}">
+                        <option value="1">Team A</option>
+                        <option value="2" selected>Team B</option>
+                      </select>
+                    </div>
+                  {% endfor %}
+                </div>
+              </div>
+            </div>
+
+            {% if needs_switch %}
+              <label class="check-row st-switch-confirm">
+                <input type="checkbox" name="confirm_switch" value="1">
+                <span>Сервер сейчас в режиме <strong>{{ current_mode }}</strong> — переключить его в <strong>scrim</strong> и перезапустить (обычно 30–40 секунд, текущая игра прервётся).</span>
+              </label>
+            {% endif %}
+
+            <div class="form-actions" style="margin-top: 18px; flex-wrap: wrap;">
+              <button class="btn btn-primary" type="submit" name="action" value="mix_launch">Загрузить микс в MatchZy</button>
+              <button class="btn btn-ghost" type="submit" name="action" value="mix_apply">Применить правки</button>
+              <button class="btn btn-ghost" type="submit" name="action" value="mix_balance">Пересчитать баланс</button>
+              <button class="btn btn-ghost" type="submit" name="action" value="mix_shuffle">Случайно перемешать</button>
+              <button class="btn btn-danger" type="submit" name="action" value="mix_reset">Сбросить</button>
+            </div>
+            <div class="help" style="margin-top: 10px;">
+              «Применить правки» сохраняет имена, карту и выбранные команды игроков (нужно по 5 в каждой). Для запуска можно нажать сразу —
+              текущие значения формы будут применены. После загрузки игроки подключаются и пишут <span class="mono">.ready</span>; микс идёт вне таблицы сезона.
+            </div>
+          </form>
+        </div>
+      </section>
+    {% else %}
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Микс 5v5</h2>
+            <p class="card-sub">Выберите ровно 10 игроков: подключённых к серверу сейчас и/или введите SteamID64 вручную. Панель сбалансирует составы по рейтингу, затем всё можно поправить.</p>
+          </div>
+          <span class="badge purple">Авто-баланс + правка</span>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{% url 'manage_scrim' %}">
+            {% csrf_token %}
+            <input type="hidden" name="variant" value="mix">
+            <input type="hidden" name="action" value="mix_build">
+            <div class="field">
+              <label class="label" for="id_map">Карта</label>
+              <select class="input" name="map" id="id_map">
+                {% for m in maps %}
+                  <option value="{{ m }}" {% if m == selected_map %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <h3 class="st-subhead">Игроки на сервере сейчас</h3>
+            {% if online_error %}
+              <div class="flash warning" style="margin-bottom: 12px;"><span>Не удалось прочитать список игроков из логов: {{ online_error }}. Можно добавить игроков вручную ниже.</span></div>
+            {% endif %}
+            {% if online_players %}
+              <div class="st-online-grid">
+                {% for p in online_players %}
+                  <label class="st-pick-item st-online-item">
+                    <input type="checkbox" name="players" value="{{ p.steam_id64 }}" {% if p.steam_id64 in selected_ids %}checked{% endif %}>
+                    <input type="hidden" name="nick_{{ p.steam_id64 }}" value="{{ p.name }}">
+                    <span class="st-avatar">{{ p.name|slice:":2" }}</span>
+                    <span class="st-pick-info">
+                      <strong>{{ p.name }}</strong>
+                      <small class="mono">{{ p.steam_id64 }}</small>
+                    </span>
+                  </label>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty" style="padding: 16px 12px;">
+                <strong>Подключённых игроков не найдено</strong>
+                <span>Игроки ещё не зашли на сервер или сервер только что перезапущен — добавьте SteamID64 вручную ниже.</span>
+              </div>
+            {% endif %}
+
+            <div class="field" style="margin-top: 16px;">
+              <label class="label" for="id_manual_players">Добавить игроков вручную (если не выбраны выше)</label>
+              <textarea class="input mono" id="id_manual_players" name="manual_players" rows="4" placeholder="76561198072136100 zero&#10;76561198000000002 PlayerName">{{ manual_text }}</textarea>
+              <div class="help">По одному игроку на строку: <span class="mono">SteamID64 Ник</span>. Всего вместе с отмеченными онлайн должно быть ровно 10 игроков.</div>
+            </div>
+
+            <div class="form-actions" style="margin-top: 16px;">
+              <button class="btn btn-primary" type="submit">Собрать микс и сбалансировать →</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "competition/public_base.html" %}
+{% block title %}Игроки{% endblock %}
+{% block page_id %}stats-players{% endblock %}
+{% block content %}
+  <div class="st-page-head">
+    <div>
+      <span class="st-kicker">Соревнования</span>
+      <h1>Игроки</h1>
+      <p>Индивидуальная статистика по матчам MatchZy: рейтинг, K/D, ADR, HS% и винрейт.</p>
+    </div>
+    <div class="st-head-actions">
+      {% include "competition/public/_season_picker.html" with picker_id="players" %}
+    </div>
+  </div>
+
+  <form method="get" class="st-search st-search-wide">
+    {% if season_param %}<input type="hidden" name="season" value="{{ season_param }}">{% endif %}
+    <input class="input" type="search" name="q" value="{{ q }}" placeholder="Поиск по нику, алиасу или команде…">
+    <select class="input" name="sort" data-auto-submit>
+      <option value="rating" {% if sort == 'rating' %}selected{% endif %}>По рейтингу</option>
+      <option value="adr" {% if sort == 'adr' %}selected{% endif %}>По ADR</option>
+      <option value="kd" {% if sort == 'kd' %}selected{% endif %}>По K/D</option>
+      <option value="winrate" {% if sort == 'winrate' %}selected{% endif %}>По winrate</option>
+      <option value="matches" {% if sort == 'matches' %}selected{% endif %}>По числу матчей</option>
+    </select>
+    <button class="btn btn-ghost" type="submit">Найти</button>
+    {% if q %}<a class="btn btn-ghost" href="{% url 'stats_players' %}?season={{ season_param }}&sort={{ sort }}">Сбросить</a>{% endif %}
+  </form>
+
+  {% if players %}
+    <section class="card">
+      <div class="card-body" style="padding-top: 4px;">
+        <div class="table-wrap">
+          <table class="table st-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Игрок</th>
+                <th class="num">Матчи</th>
+                <th class="num">Рейтинг</th>
+                <th class="num">K/D</th>
+                <th class="num">ADR</th>
+                <th class="num">HS%</th>
+                <th class="num">Win%</th>
+                <th class="num">Часы</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in players %}
+                <tr class="{% if forloop.counter <= 3 %}st-top-row{% endif %}">
+                  <td class="st-place">{{ forloop.counter }}</td>
+                  <td>
+                    <a class="st-player-cell" href="{% url 'stats_player' p.public_id %}{% if season_param %}?season={{ season_param }}{% endif %}">
+                      <span class="st-avatar" {% if p.team %}style="--team-color: {{ p.team.color }};"{% endif %}>{{ p.nickname|slice:":2" }}</span>
+                      <span>
+                        <strong>{{ p.nickname }}</strong>
+                        <small>{% if p.team %}{{ p.team.name }} · {{ p.team.tag }}{% else %}Без команды{% endif %}</small>
+                      </span>
+                    </a>
+                  </td>
+                  <td class="num">{{ p.matches }}</td>
+                  <td class="num"><span class="st-rating">{{ p.rating|floatformat:1 }}</span></td>
+                  <td class="num mono">{{ p.kd|floatformat:2 }}</td>
+                  <td class="num mono">{{ p.adr|floatformat:1 }}</td>
+                  <td class="num mono">{{ p.hs_pct|floatformat:0 }}%</td>
+                  <td class="num mono">{{ p.winrate|floatformat:0 }}%</td>
+                  <td class="num mono">{{ p.hours|floatformat:1 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  {% else %}
+    <div class="empty st-empty-card">
+      <strong>Игроков пока нет</strong>
+      <span>{% if q %}По запросу «{{ q }}» ничего не найдено.{% else %}Профили появятся после первых импортированных матчей MatchZy.{% endif %}</span>
+    </div>
+  {% endif %}
+{% endblock %}

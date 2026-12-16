@@ -1,0 +1,11 @@
+[Unit]
+Description=Sync MatchZy stats into CS2 Control every 2 minutes
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=120s
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

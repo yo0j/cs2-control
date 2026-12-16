@@ -1,0 +1,72 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}Соревнования{% endblock %} · {{ panel_name }}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9f1c'/%3E%3Ccircle cx='16' cy='16' r='6.5' fill='none' stroke='%230b0e13' stroke-width='2.2'/%3E%3Cpath d='M16 5v5M16 22v5M5 16h5M22 16h5' stroke='%230b0e13' stroke-width='2.2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'css/stats.css' %}">
+</head>
+<body class="pub-body" data-page="{% block page_id %}public{% endblock %}">
+  <header class="pub-header">
+    <div class="pub-header-inner">
+      <a class="pub-brand" href="{% url 'stats_overview' %}">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="7"></circle>
+            <path d="M12 2v5M12 17v5M2 12h5M17 12h5"></path>
+            <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>{{ panel_name }}</strong>
+          <span>СОРЕВНОВАНИЯ</span>
+        </span>
+      </a>
+      <nav class="pub-nav" aria-label="Навигация портала">
+        <a class="pub-nav-link {% if nav_active == 'overview' %}active{% endif %}" href="{% url 'stats_overview' %}">Обзор</a>
+        <a class="pub-nav-link {% if nav_active == 'teams' %}active{% endif %}" href="{% url 'stats_teams' %}">Команды</a>
+        <a class="pub-nav-link {% if nav_active == 'players' %}active{% endif %}" href="{% url 'stats_players' %}">Игроки</a>
+        <a class="pub-nav-link {% if nav_active == 'matches' %}active{% endif %}" href="{% url 'stats_matches' %}">Матчи</a>
+      </nav>
+      <div class="pub-actions">
+        <a class="btn btn-primary btn-sm" href="{% url 'register_team' %}">Регистрация команды</a>
+        {% if request.user.is_authenticated %}
+          {% if perms.server.view_dashboard %}
+            <a class="btn btn-ghost btn-sm" href="{% url 'dashboard' %}">Панель</a>
+          {% endif %}
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="btn btn-ghost btn-sm" type="submit">Выйти</button>
+          </form>
+        {% else %}
+          <a class="btn btn-ghost btn-sm" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}">Вход</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="pub-main">
+    {% if messages %}
+      <div class="flashes" aria-live="polite">
+        {% for message in messages %}
+          <div class="flash {{ message.tags|default:'info' }}">
+            <span>{{ message }}</span>
+            <button class="flash-close" type="button" aria-label="Закрыть">&times;</button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="pub-footer">
+    <span>{{ panel_name }} · {{ server_hostname }}</span>
+    <span class="mono">MatchZy stats · {{ panel_version }}</span>
+  </footer>
+  <script src="{% static 'js/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

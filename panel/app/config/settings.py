@@ -21,7 +21,6 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost,web")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -29,6 +28,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "accounts",
     "server",
+    "competition",
 ]
 
 MIDDLEWARE = [
@@ -41,6 +41,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "accounts.middleware.ForcePasswordChangeMiddleware",
+    "accounts.middleware.TwoFactorEnforcementMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -124,7 +125,11 @@ CS2_SERVER_NAME = os.environ.get("CS2_SERVER_NAME", "CS2 Server")
 CS2_CONNECT_PASSWORD = os.environ.get("CS2_CONNECT_PASSWORD", "")
 CS2_PUBLIC_IP = os.environ.get("CS2_PUBLIC_IP", "")
 PANEL_SETUP_TOKEN = os.environ.get("PANEL_SETUP_TOKEN", "")
-PANEL_VERSION = os.environ.get("CS2_CONTROL_VERSION", "0.1.0")
+PANEL_VERSION = os.environ.get("CS2_CONTROL_VERSION", "0.2.0")
+COMPETITION_AUTO_SYNC = env_bool("COMPETITION_AUTO_SYNC", True)
+COMPETITION_SYNC_MIN_INTERVAL = int(os.environ.get("COMPETITION_SYNC_MIN_INTERVAL", "60"))
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
 
 LOGGING = {
     "version": 1,

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Матч #{{ match.pk }}{% endblock %}
+{% block page_id %}manage-match-edit{% endblock %}
+{% block topbar_title %}Соревнования · матч{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">Редактирование матча #{{ match.pk }}</h1>
+      <p class="page-sub">{{ match.display_team1_name }} vs {{ match.display_team2_name }} · MatchZy #{{ match.matchzy_match_id }} · источник: {% if match.source == 'panel' %}панель{% else %}MatchZy{% endif %}</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{% url 'stats_match' match.pk %}">← К матчу</a>
+    </div>
+  </div>
+
+  <div class="st-grid-main">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Привязка и результат</h2>
+          <p class="card-sub">После сохранения поля матча больше не перезаписываются синхронизацией MatchZy (статистика игроков и карты продолжают обновляться).</p>
+        </div>
+        {% if match.manual_edited %}<span class="badge orange">Уже правился вручную</span>{% endif %}
+      </div>
+      <div class="card-body">
+        <form method="post" action="">
+          {% csrf_token %}
+          {% if form.non_field_errors %}<div class="flash error" style="margin-bottom: 14px;"><span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+          <div class="form-grid">
+            <div class="field">
+              <label class="label" for="{{ form.season.id_for_label }}">{{ form.season.label }}</label>
+              {{ form.season }}
+              {% if form.season.errors %}<div class="errors"><ul>{% for e in form.season.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.match_type.id_for_label }}">{{ form.match_type.label }}</label>
+              {{ form.match_type }}
+              {% if form.match_type.errors %}<div class="errors"><ul>{% for e in form.match_type.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.team1.id_for_label }}">{{ form.team1.label }}</label>
+              {{ form.team1 }}
+              {% if form.team1.errors %}<div class="errors"><ul>{% for e in form.team1.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.team2.id_for_label }}">{{ form.team2.label }}</label>
+              {{ form.team2 }}
+              {% if form.team2.errors %}<div class="errors"><ul>{% for e in form.team2.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.team1_score.id_for_label }}">{{ form.team1_score.label }}</label>
+              {{ form.team1_score }}
+              {% if form.team1_score.errors %}<div class="errors"><ul>{% for e in form.team1_score.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.team2_score.id_for_label }}">{{ form.team2_score.label }}</label>
+              {{ form.team2_score }}
+              {% if form.team2_score.errors %}<div class="errors"><ul>{% for e in form.team2_score.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.winner_side.id_for_label }}">{{ form.winner_side.label }}</label>
+              {{ form.winner_side }}
+              {% if form.winner_side.errors %}<div class="errors"><ul>{% for e in form.winner_side.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
+              <label class="label" for="{{ form.admin_note.id_for_label }}">{{ form.admin_note.label }}</label>
+              {{ form.admin_note }}
+              {% if form.admin_note.errors %}<div class="errors"><ul>{% for e in form.admin_note.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+          </div>
+          <label class="check-row" style="margin: 12px 0 4px;">
+            {{ form.in_standings }}
+            <span>Учитывать матч в таблице сезона (нужны обе команды, сезон и победитель)</span>
+          </label>
+          {% if form.in_standings.errors %}<div class="errors"><ul>{% for e in form.in_standings.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+          <div class="form-actions" style="margin-top: 16px;">
+            <button class="btn btn-primary" type="submit">Сохранить матч</button>
+            <a class="btn btn-ghost" href="{% url 'stats_match' match.pk %}">Отмена</a>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Подсказки</h2></div></div>
+        <div class="card-body">
+          <div class="kv">
+            <div class="kv-row"><span class="kv-key">Счёт BO1</span><span class="kv-val">раунды основной карты (например 13:8)</span></div>
+            <div class="kv-row"><span class="kv-key">Счёт серии</span><span class="kv-val">победы по картам для BO3/BO5</span></div>
+            <div class="kv-row"><span class="kv-key">Вне зачёта</span><span class="kv-val">снимите галочку «Учитывать в таблице»</span></div>
+            <div class="kv-row"><span class="kv-key">Ручные матчи</span><span class="kv-val">привяжите обе команды, выберите сезон и победителя, включите зачёт</span></div>
+            <div class="kv-row"><span class="kv-key">Ничьи</span><span class="kv-val">не учитываются в таблице (нужен победитель)</span></div>
+          </div>
+          <div class="help" style="margin-top: 12px;">Все правки матча записываются в журнал действий с указанием, что изменилось.</div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Карты матча</h2></div></div>
+        <div class="card-body">
+          {% for mp in match.maps.all %}
+            <div class="kv-row" style="padding: 8px 0; border-bottom: 1px solid var(--border);">
+              <span class="kv-key mono">{{ mp.map_name }}</span>
+              <span class="kv-val mono">{{ mp.team1_score }} : {{ mp.team2_score }}{% if mp.winner_side %} · победитель {{ mp.winner_side }}{% endif %}</span>
+            </div>
+          {% empty %}
+            <span class="dim">Статистика по картам ещё не импортирована.</span>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </div>
+{% endblock %}

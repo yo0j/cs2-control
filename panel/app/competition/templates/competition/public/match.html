@@ -1,0 +1,157 @@
+{% extends "competition/public_base.html" %}
+{% block title %}{{ match.display_team1_name }} vs {{ match.display_team2_name }}{% endblock %}
+{% block page_id %}stats-match{% endblock %}
+{% block content %}
+  <div class="st-breadcrumbs">
+    <a href="{% url 'stats_matches' %}">← Все матчи</a>
+    {% if match.season %}<span>· {{ match.season.name }}</span>{% endif %}
+  </div>
+
+  <section class="st-match-hero">
+    <div class="st-match-hero-top">
+      <div class="st-match-team-block {% if match.winner_side == 1 %}winner{% endif %}">
+        {% if match.team1 %}
+          <span class="st-team-mark big" style="--team-color: {{ match.team1.color }};">{{ match.team1.initials }}</span>
+          <a href="{% url 'stats_team' match.team1.slug %}"><h1>{{ match.display_team1_name }}</h1></a>
+          <span class="dim mono">{{ match.team1.tag }}</span>
+        {% else %}
+          <h1>{{ match.display_team1_name }}</h1>
+        {% endif %}
+      </div>
+      <div class="st-match-scorebox">
+        <div class="st-match-big-score">
+          <span class="{% if match.winner_side == 1 %}winner{% endif %}">{{ match.team1_score }}</span>
+          <em>:</em>
+          <span class="{% if match.winner_side == 2 %}winner{% endif %}">{{ match.team2_score }}</span>
+        </div>
+        <div class="st-match-date">{{ match.ended_at|default:match.started_at|date:"d.m.Y H:i" }}</div>
+        {% if match.is_pending %}
+          <span class="badge orange">Ожидает старта</span>
+        {% elif match.is_counted %}
+          <span class="badge green">В зачёте</span>
+        {% elif match.winner_side == 1 or match.winner_side == 2 %}
+          <span class="badge gray">Вне зачёта</span>
+        {% else %}
+          <span class="badge red">Без победителя</span>
+        {% endif %}
+      </div>
+      <div class="st-match-team-block right {% if match.winner_side == 2 %}winner{% endif %}">
+        {% if match.team2 %}
+          <span class="st-team-mark big" style="--team-color: {{ match.team2.color }};">{{ match.team2.initials }}</span>
+          <a href="{% url 'stats_team' match.team2.slug %}"><h1>{{ match.display_team2_name }}</h1></a>
+          <span class="dim mono">{{ match.team2.tag }}</span>
+        {% else %}
+          <h1>{{ match.display_team2_name }}</h1>
+        {% endif %}
+      </div>
+    </div>
+    <div class="st-match-hero-meta">
+      <span class="badge {% if match.match_type == 'team' %}green{% elif match.match_type == 'mix' %}purple{% else %}gray{% endif %}">{{ match.type_label }}</span>
+      {% if match.season %}<span class="badge blue">{{ match.season.name }}</span>{% endif %}
+      <span class="badge gray">Источник: {% if match.source == 'panel' %}панель{% else %}MatchZy{% endif %}</span>
+      {% if match.manual_edited %}<span class="badge orange">Правка администратора</span>{% endif %}
+      <span class="badge gray mono">MatchZy #{{ match.matchzy_match_id }}</span>
+      {% if can_edit_match %}
+        <a class="btn btn-ghost btn-sm" href="{% url 'manage_match_edit' match.pk %}">Редактировать матч</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if match.is_pending %}
+    <div class="flash info" style="margin-bottom: 18px;">
+      <span>Матч загружен в MatchZy и ещё не начался. Игроки подключаются, заходят в свою команду и пишут <span class="mono">.ready</span>. После завершения матча статистика появится здесь автоматически.</span>
+    </div>
+  {% endif %}
+
+  {% if demos and can_view_demos %}
+    <section class="card" style="margin-bottom: 18px;">
+      <div class="card-head">
+        <div><h2 class="card-title">Демки</h2><p class="card-sub">Записи этого матча.</p></div>
+      </div>
+      <div class="card-body st-demo-list">
+        {% for demo in demos %}
+          <a class="btn btn-ghost btn-sm" href="{% url 'download_demo' demo %}">{{ demo }}</a>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  {% for item in maps_payload %}
+    {% with mp=item.map %}
+      <section class="card st-map-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title mono">{{ mp.map_name|default:"Карта" }}</h2>
+            <p class="card-sub">
+              Карта {{ forloop.counter }}{% if mp.ended_at %} · {{ mp.ended_at|date:"d.m.Y H:i" }}{% endif %}
+              {% if mp.winner_side %} · победитель: {% if mp.winner_side == 1 %}{{ match.display_team1_name }}{% else %}{{ match.display_team2_name }}{% endif %}{% endif %}
+            </p>
+          </div>
+          <div class="st-map-score">
+            <span class="{% if mp.winner_side == 1 %}winner{% endif %}">{{ mp.team1_score }}</span>
+            <em>:</em>
+            <span class="{% if mp.winner_side == 2 %}winner{% endif %}">{{ mp.team2_score }}</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="st-scoreboards">
+            <div class="st-scoreboard">
+              <h3>{{ match.display_team1_name }}</h3>
+              <div class="table-wrap">
+                <table class="table st-stat-table">
+                  <thead><tr><th>Игрок</th><th class="num">K–D–A</th><th class="num">ADR</th><th class="num">HS%</th><th class="num">Утиль</th><th class="num">Entry</th></tr></thead>
+                  <tbody>
+                    {% for st in item.team1_stats %}
+                      <tr>
+                        <td>{% if st.player %}<a href="{% url 'stats_player' st.player.public_id %}">{{ st.nickname }}</a>{% else %}{{ st.nickname }}{% endif %}</td>
+                        <td class="num mono">{{ st.kills }}–{{ st.deaths }}–{{ st.assists }}</td>
+                        <td class="num mono">{{ st.adr|floatformat:0 }}</td>
+                        <td class="num mono">{{ st.hs_pct|floatformat:0 }}%</td>
+                        <td class="num mono">{{ st.utility_damage }}</td>
+                        <td class="num mono">{{ st.entry_wins }}/{{ st.entry_count }}</td>
+                      </tr>
+                    {% empty %}
+                      <tr><td colspan="6" class="dim">Нет данных по игрокам.</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="st-scoreboard">
+              <h3>{{ match.display_team2_name }}</h3>
+              <div class="table-wrap">
+                <table class="table st-stat-table">
+                  <thead><tr><th>Игрок</th><th class="num">K–D–A</th><th class="num">ADR</th><th class="num">HS%</th><th class="num">Утиль</th><th class="num">Entry</th></tr></thead>
+                  <tbody>
+                    {% for st in item.team2_stats %}
+                      <tr>
+                        <td>{% if st.player %}<a href="{% url 'stats_player' st.player.public_id %}">{{ st.nickname }}</a>{% else %}{{ st.nickname }}{% endif %}</td>
+                        <td class="num mono">{{ st.kills }}–{{ st.deaths }}–{{ st.assists }}</td>
+                        <td class="num mono">{{ st.adr|floatformat:0 }}</td>
+                        <td class="num mono">{{ st.hs_pct|floatformat:0 }}%</td>
+                        <td class="num mono">{{ st.utility_damage }}</td>
+                        <td class="num mono">{{ st.entry_wins }}/{{ st.entry_count }}</td>
+                      </tr>
+                    {% empty %}
+                      <tr><td colspan="6" class="dim">Нет данных по игрокам.</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          {% if item.other_stats %}
+            <div class="dim" style="margin-top: 10px; font-size: 12px;">Также в матче: {% for st in item.other_stats %}{{ st.nickname }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+          {% endif %}
+        </div>
+      </section>
+    {% endwith %}
+  {% empty %}
+    {% if not match.is_pending %}
+      <div class="empty st-empty-card">
+        <strong>Статистика по картам отсутствует</strong>
+        <span>Матч импортирован без подробной статистики MatchZy.</span>
+      </div>
+    {% endif %}
+  {% endfor %}
+{% endblock %}

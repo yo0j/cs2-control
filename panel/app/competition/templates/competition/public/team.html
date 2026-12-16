@@ -1,0 +1,170 @@
+{% extends "competition/public_base.html" %}
+{% block title %}{{ team.name }}{% endblock %}
+{% block page_id %}stats-team{% endblock %}
+{% block content %}
+  <section class="st-team-hero" style="--team-color: {{ team.color }};">
+    <div class="st-team-hero-main">
+      <span class="st-team-monogram big">{{ team.initials }}</span>
+      <div>
+        <span class="st-kicker">Команда · {{ team.tag }}</span>
+        <h1>{{ team.name }}</h1>
+        <p>
+          {% if roster %}Капитан: {{ team.captain.nickname }}{% else %}Состав пока не указан{% endif %}
+          {% if current_season %} · Сезон: {{ current_season.name }}{% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="st-head-actions">
+      {% include "competition/public/_season_picker.html" with picker_id="team" %}
+      {% if perms.server.manage_competition %}
+        <a class="btn btn-ghost btn-sm" href="{% url 'manage_team_edit' team.pk %}">Редактировать</a>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="st-tiles">
+    <div class="st-tile"><span class="st-tile-label">Место</span><strong>{{ standing.place }}</strong><small>в таблице</small></div>
+    <div class="st-tile"><span class="st-tile-label">Очки</span><strong>{{ standing.points }}</strong><small>побед: {{ standing.wins }}</small></div>
+    <div class="st-tile"><span class="st-tile-label">В–П</span><strong>{{ standing.wins }}–{{ standing.losses }}</strong><small>матчей: {{ standing.played }}</small></div>
+    <div class="st-tile"><span class="st-tile-label">Winrate</span><strong>{{ standing.winrate|floatformat:1 }}%</strong><small>Elo {{ standing.elo|floatformat:0 }}</small></div>
+    <div class="st-tile"><span class="st-tile-label">Раунды</span><strong>{{ standing.rounds_for }}:{{ standing.rounds_against }}</strong><small>{% if standing.round_diff > 0 %}+{% endif %}{{ standing.round_diff }} разница</small></div>
+  </div>
+
+  <div class="st-grid-main">
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Состав</h2>
+            <p class="card-sub">{{ roster|length }} игроков · 5–7 в заявке</p>
+          </div>
+          <span class="st-form">
+            {% for f in standing.form_display %}
+              <span class="st-form-dot {{ f|lower }}">{{ f }}</span>
+            {% empty %}
+              <span class="dim">нет матчей в сезоне</span>
+            {% endfor %}
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="st-roster-list">
+            {% for item in roster %}
+              <div class="st-roster-item">
+                <span class="st-avatar">{{ item.member.nickname|slice:":2" }}</span>
+                <div class="st-roster-info">
+                  {% if item.player %}
+                    <a href="{% url 'stats_player' item.player.public_id %}"><strong>{{ item.member.nickname }}</strong></a>
+                  {% else %}
+                    <strong>{{ item.member.nickname }}</strong>
+                  {% endif %}
+                  <small>
+                    {% if item.member.is_captain %}<span class="badge orange">Капитан</span>{% else %}<span class="badge gray">Игрок</span>{% endif %}
+                    {% if item.summary %} · {{ item.summary.matches }} матч. · {{ item.summary.kd|floatformat:2 }} K/D · {{ item.summary.adr|floatformat:0 }} ADR{% else %} · ещё не играл в матчах{% endif %}
+                  </small>
+                </div>
+                {% if item.summary %}
+                  <a class="btn btn-ghost btn-sm" href="{% url 'stats_player' item.player.public_id %}?season={{ season_param }}">Профиль</a>
+                {% endif %}
+              </div>
+            {% empty %}
+              <div class="empty"><strong>Состав не указан</strong></div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Матчи команды</h2>
+            <p class="card-sub">Последние матчи с участием команды в выбранном сезоне.</p>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="{% url 'stats_matches' %}?team={{ team.pk }}{% if season_param %}&season={{ season_param }}{% endif %}">Все матчи</a>
+        </div>
+        <div class="card-body" style="padding-top: 4px;">
+          {% if recent_matches %}
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Дата</th><th>Соперник</th><th class="num">Счёт</th><th>Результат</th><th>Карта</th></tr></thead>
+                <tbody>
+                  {% for match in recent_matches %}
+                    <tr>
+                      <td class="mono">{{ match.ended_at|default:match.started_at|date:"d.m.Y" }}</td>
+                      <td>
+                        <a href="{% url 'stats_match' match.pk %}">
+                          {% if match.team1_id == team.pk %}{{ match.display_team2_name }}{% else %}{{ match.display_team1_name }}{% endif %}
+                        </a>
+                      </td>
+                      <td class="num mono">
+                        {% if match.team1_id == team.pk %}{{ match.team1_score }} : {{ match.team2_score }}{% else %}{{ match.team2_score }} : {{ match.team1_score }}{% endif %}
+                      </td>
+                      <td>
+                        {% if match.winner_side == 1 or match.winner_side == 2 %}
+                          {% if match.team1_id == team.pk and match.winner_side == 1 or match.team2_id == team.pk and match.winner_side == 2 %}
+                            <span class="badge green">Победа</span>
+                          {% else %}
+                            <span class="badge red">Поражение</span>
+                          {% endif %}
+                        {% else %}
+                          <span class="badge gray">{{ match.type_label }}</span>
+                        {% endif %}
+                      </td>
+                      <td class="dim">{% for mp in match.maps.all %}{{ mp.map_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty"><strong>Матчей пока нет</strong><span>Сыграйте скрим — результат появится здесь.</span></div>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">По картам</h2>
+            <p class="card-sub">Только матчи в зачёте.</p>
+          </div>
+        </div>
+        <div class="card-body" style="padding-top: 4px;">
+          {% if map_stats %}
+            <div class="table-wrap">
+              <table class="table">
+                <thead><tr><th>Карта</th><th class="num">Матчи</th><th class="num">Раунды</th><th class="num">±</th><th class="num">Win%</th></tr></thead>
+                <tbody>
+                  {% for row in map_stats %}
+                    <tr>
+                      <td class="mono">{{ row.map_name }}</td>
+                      <td class="num">{{ row.matches }}</td>
+                      <td class="num mono">{{ row.rounds_for }}:{{ row.rounds_against }}</td>
+                      <td class="num mono {% if row.round_diff > 0 %}st-positive{% elif row.round_diff < 0 %}st-negative{% endif %}">{% if row.round_diff > 0 %}+{% endif %}{{ row.round_diff }}</td>
+                      <td class="num">{{ row.winrate|floatformat:0 }}%</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty"><strong>Нет данных по картам</strong></div>
+          {% endif %}
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2 class="card-title">Форма</h2><p class="card-sub">Последние 5 матчей в зачёте (свежие слева).</p></div></div>
+        <div class="card-body">
+          <div class="st-form big">
+            {% for f in standing.form_display %}
+              <span class="st-form-dot {{ f|lower }}">{{ f }}</span>
+            {% empty %}
+              <span class="dim">Матчей в зачёте ещё нет</span>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+{% endblock %}

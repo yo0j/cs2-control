@@ -670,6 +670,9 @@ render_template "$SCRIPT_DIR/host/systemd/cs2-control-helper.service.in" /etc/sy
     "__CONFIG_DIR__=$CONFIG_DIR"
 install -m 0644 "$SCRIPT_DIR/host/systemd/cs2-update.service" /etc/systemd/system/cs2-update.service
 install -m 0644 "$SCRIPT_DIR/host/systemd/cs2-update.timer" /etc/systemd/system/cs2-update.timer
+render_template "$SCRIPT_DIR/host/systemd/cs2-control-stats-sync.service.in" /etc/systemd/system/cs2-control-stats-sync.service \
+    "__PANEL_DIR__=$CS2_PANEL_DIR"
+install -m 0644 "$SCRIPT_DIR/host/systemd/cs2-control-stats-sync.timer" /etc/systemd/system/cs2-control-stats-sync.timer
 systemctl daemon-reload
 systemctl enable cs2-control-helper.service >/dev/null 2>&1 || true
 systemctl enable cs2-update.timer >/dev/null 2>&1 || true
@@ -746,6 +749,8 @@ EOF
         sleep 2
     done
     [ "$panel_up" -eq 1 ] || warn "Панель пока не отвечает по HTTPS. Проверь: cd $CS2_PANEL_DIR && docker compose logs"
+    systemctl enable cs2-control-stats-sync.timer >/dev/null 2>&1 || true
+    systemctl restart cs2-control-stats-sync.timer >/dev/null 2>&1 || true
 fi
 
 # ---------------------------------------------------------------------------
