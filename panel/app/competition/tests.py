@@ -276,6 +276,7 @@ class SyncTests(TestCase):
         self.assertEqual(match.matchzy_match_id, 2)
         self.assertEqual(match.source, Match.Origin.MATCHZY)
         self.assertEqual(match.match_type, Match.MatchType.MANUAL)
+        self.assertEqual(match.format, Match.MatchFormat.FIVE_V5)
         self.assertFalse(match.in_standings)
         self.assertEqual(match.winner_side, Match.WinnerSide.TEAM1)
         self.assertEqual((match.team1_score, match.team2_score), (13, 8))
@@ -409,6 +410,24 @@ class SyncTests(TestCase):
         self.assertEqual(match.winner_side, Match.WinnerSide.TEAM2)
         self.assertTrue(match.manual_edited)
         self.assertTrue(match.is_counted)
+
+    def test_sync_infers_wingman_format(self):
+        self._sync(snapshot_b64(matches=[]))
+        snap = snapshot_b64(
+            matches=[match_row(1, t1="Duo A", t2="Duo B", winner="Duo A", t1s=9, t2s=4)],
+            maps=[map_row(1, mapname="de_mirage", t1="Duo A", t2="Duo B", t1s=9, t2s=4)],
+            players=[
+                player_row(1, STEAM_IDS[0], "A1", "Duo A", kills=14, deaths=6, damage=1200, hs=7),
+                player_row(1, STEAM_IDS[1], "A2", "Duo A", kills=10, deaths=7, damage=1000, hs=5),
+                player_row(1, STEAM_IDS[2], "B1", "Duo B", kills=8, deaths=10, damage=900, hs=4),
+                player_row(1, STEAM_IDS[3], "B2", "Duo B", kills=5, deaths=11, damage=700, hs=2),
+            ],
+        )
+        self._sync(snap)
+        match = Match.objects.get(matchzy_match_id=1)
+        self.assertEqual(match.format, Match.MatchFormat.TWO_V2)
+        self.assertEqual(match.format_label, "2×2")
+        self.assertEqual(match.player_stats.count(), 4)
 
     def test_sync_error_is_recorded(self):
         with patch("competition.sync.helper_call", side_effect=Exception("helper down")):
@@ -1179,6 +1198,7 @@ class ScrimAndMatchEditTests(TestCase):
             "team1": self.team_a.pk,
             "team2": self.team_b.pk,
             "match_type": "team",
+            "format": "2v2",
             "team1_score": 13,
             "team2_score": 8,
             "winner_side": "1",
@@ -1195,12 +1215,85 @@ class ScrimAndMatchEditTests(TestCase):
         self.assertTrue(match.in_standings)
         self.assertTrue(match.manual_edited)
         self.assertEqual(match.match_type, Match.MatchType.TEAM)
+        self.assertEqual(match.format, Match.MatchFormat.TWO_V2)
         self.assertTrue(AuditLog.objects.filter(action="match.edit", target=str(match.pk)).exists())
         # Same team on both sides is rejected.
         bad = dict(post)
         bad["team2"] = self.team_a.pk
         response = self.client.post(reverse("manage_match_edit", kwargs={"pk": match.pk}), bad)
         self.assertEqual(response.status_code, 200)
+
+    def test_mix_2v2_flow_and_launch(self):
+        self.client.force_login(self.operator)
+        online = [{"steam_id64": STEAM_IDS[i], "name": f"Duo{i}"} for i in range(4)]
+        calls, p1, p2 = self._helper_patch(mode="scrim", loaded=True, online=online)
+        with p1, p2:
+            response = self.client.get(reverse("manage_scrim"), {"mode": "mix2"})
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Микс 2×2")
+            self.assertContains(response, "ровно 4 игроков")
+            post = {
+                "variant": "mix2",
+                "action": "mix_build",
+                "map": "de_mirage",
+                "players": [p["steam_id64"] for p in online],
+            }
+            for p in online:
+                post[f"nick_{p['steam_id64']}"] = p["name"]
+            response = self.client.post(reverse("manage_scrim"), post)
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response["Location"], reverse("manage_scrim") + "?mode=mix2")
+            draft = self.client.session["scrim_mix2_draft"]
+            self.assertEqual(len(draft["players"]), 4)
+            self.assertEqual(draft["format"], "2v2")
+            self.assertEqual(sum(1 for p in draft["players"] if p["team"] == 1), 2)
+            self.assertEqual(sum(1 for p in draft["players"] if p["team"] == 2), 2)
+            response = self.client.get(reverse("manage_scrim"), {"mode": "mix2"})
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Предпросмотр микса 2×2")
+            launch_post = {
+                "variant": "mix2",
+                "action": "mix_launch",
+                "team1_name": "Duo Alpha",
+                "team2_name": "Duo Bravo",
+                "map": "de_inferno",
+            }
+            for p in draft["players"]:
+                launch_post[f"team_{p['steam_id64']}"] = str(p["team"])
+            response = self.client.post(reverse("manage_scrim"), launch_post)
+            self.assertEqual(response.status_code, 302)
+            match = Match.objects.get()
+            self.assertEqual(match.match_type, Match.MatchType.MIX)
+            self.assertEqual(match.format, Match.MatchFormat.TWO_V2)
+            self.assertEqual(match.format_label, "2×2")
+            self.assertFalse(match.in_standings)
+            self.assertEqual(match.launch_map, "de_inferno")
+            config = calls["load"][0]["config"]
+            self.assertTrue(config["wingman"])
+            self.assertEqual(config["players_per_team"], 2)
+            self.assertEqual(config["min_players_to_ready"], 2)
+            self.assertNotIn("cvars", config)
+            self.assertEqual(len(config["team1"]["players"]), 2)
+            self.assertEqual(len(config["team2"]["players"]), 2)
+            self.assertEqual(config["team1"]["name"], "Duo Alpha")
+            self.assertEqual(config["team2"]["name"], "Duo Bravo")
+            self.assertNotIn("scrim_mix2_draft", self.client.session)
+            # 2v2 requires exactly 4 players.
+            calls, p1, p2 = self._helper_patch(mode="scrim", loaded=True, online=[])
+            with p1, p2:
+                response = self.client.post(
+                    reverse("manage_scrim"),
+                    {
+                        "variant": "mix2",
+                        "action": "mix_build",
+                        "map": "de_dust2",
+                        "manual_players": "\n".join(f"7656119800000060{i} Solo{i}" for i in range(3)),
+                    },
+                )
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "ровно 4")
+            # The 5v5 mix draft key is separate from the 2v2 one.
+            self.assertEqual(self.client.session.get("scrim_mix_draft"), None)
 
     def test_match_config_builder_validation(self):
         match = Match.objects.create(matchzy_match_id=MATCHZY_ID_BASE + 77, source=Match.Origin.PANEL, match_type=Match.MatchType.MIX)
@@ -1209,6 +1302,9 @@ class ScrimAndMatchEditTests(TestCase):
         config = build_match_config(match, "Team A", "Team B", p1, p2, "de_nuke", knife_round=False)
         self.assertEqual(config["matchid"], MATCHZY_ID_BASE + 77)
         self.assertEqual(config["map_sides"], ["team1_ct"])
+        self.assertEqual(config["players_per_team"], 5)
+        self.assertFalse(config["wingman"])
+        self.assertIn("cvars", config)
         self.assertEqual(config["team1"]["players"], {p["steam_id64"]: p["name"] for p in p1})
         with self.assertRaises(ScrimError):
             build_match_config(match, "COUNTER-TERRORISTS", "Team B", p1, p2, "de_nuke")
@@ -1216,6 +1312,26 @@ class ScrimAndMatchEditTests(TestCase):
             build_match_config(match, "Team A", "Team B", p1[:4], p2, "de_nuke")
         with self.assertRaises(ScrimError):
             build_match_config(match, "Team A", "Team B", p1, p2, "bad map!")
+
+    def test_build_match_config_wingman(self):
+        match = Match.objects.create(
+            matchzy_match_id=MATCHZY_ID_BASE + 78,
+            source=Match.Origin.PANEL,
+            match_type=Match.MatchType.MIX,
+            format=Match.MatchFormat.TWO_V2,
+        )
+        p1 = [{"steam_id64": f"7656119800000050{i}", "name": f"A{i}"} for i in range(2)]
+        p2 = [{"steam_id64": f"7656119800000051{i}", "name": f"B{i}"} for i in range(2)]
+        config = build_match_config(match, "Duo A", "Duo B", p1, p2, "de_mirage", knife_round=True, team_size=2)
+        self.assertTrue(config["wingman"])
+        self.assertEqual(config["players_per_team"], 2)
+        self.assertEqual(config["min_players_to_ready"], 2)
+        self.assertNotIn("cvars", config)
+        self.assertEqual(config["map_sides"], ["knife"])
+        self.assertEqual(len(config["team1"]["players"]), 2)
+        self.assertEqual(len(config["team2"]["players"]), 2)
+        with self.assertRaises(ScrimError):
+            build_match_config(match, "Duo A", "Duo B", p1[:1], p2, "de_mirage", team_size=2)
 
     def test_ratings_unknown_and_known(self):
         ratings = rating_for_steam_ids([STEAM_IDS[0], STEAM_IDS[2]])

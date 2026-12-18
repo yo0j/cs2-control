@@ -38,6 +38,11 @@
               {% if form.match_type.errors %}<div class="errors"><ul>{% for e in form.match_type.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
             </div>
             <div class="field">
+              <label class="label" for="{{ form.format.id_for_label }}">{{ form.format.label }}</label>
+              {{ form.format }}
+              {% if form.format.errors %}<div class="errors"><ul>{% for e in form.format.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+            </div>
+            <div class="field">
               <label class="label" for="{{ form.team1.id_for_label }}">{{ form.team1.label }}</label>
               {{ form.team1 }}
               {% if form.team1.errors %}<div class="errors"><ul>{% for e in form.team1.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
@@ -88,6 +93,7 @@
           <div class="kv">
             <div class="kv-row"><span class="kv-key">Счёт BO1</span><span class="kv-val">раунды основной карты (например 13:8)</span></div>
             <div class="kv-row"><span class="kv-key">Счёт серии</span><span class="kv-val">победы по картам для BO3/BO5</span></div>
+            <div class="kv-row"><span class="kv-key">Формат</span><span class="kv-val">5×5 или 2×2 (Wingman); для ручных матчей определяется по составу, можно поправить здесь</span></div>
             <div class="kv-row"><span class="kv-key">Вне зачёта</span><span class="kv-val">снимите галочку «Учитывать в таблице»</span></div>
             <div class="kv-row"><span class="kv-key">Ручные матчи</span><span class="kv-val">привяжите обе команды, выберите сезон и победителя, включите зачёт</span></div>
             <div class="kv-row"><span class="kv-key">Ничьи</span><span class="kv-val">не учитываются в таблице (нужен победитель)</span></div>

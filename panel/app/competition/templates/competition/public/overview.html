@@ -150,6 +150,7 @@
                 {% if match.match_type == 'team' %}<span class="badge green">Командный</span>
                 {% elif match.match_type == 'mix' %}<span class="badge purple">Микс</span>
                 {% else %}<span class="badge gray">Вне зачёта</span>{% endif %}
+                <span class="badge {% if match.format == '2v2' %}purple{% else %}gray{% endif %}">{{ match.format_label }}</span>
               </div>
               <div class="st-match-line">
                 <span class="st-match-team {% if match.winner_side == 1 %}winner{% endif %}">{{ match.display_team1_name }}</span>

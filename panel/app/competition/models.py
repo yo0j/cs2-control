@@ -226,6 +226,10 @@ class Match(models.Model):
         MIX = "mix", "Микс"
         MANUAL = "manual", "Вне зачёта"
 
+    class MatchFormat(models.TextChoices):
+        FIVE_V5 = "5v5", "5×5"
+        TWO_V2 = "2v2", "2×2"
+
     class WinnerSide(models.IntegerChoices):
         NONE = 0, "Не определён"
         TEAM1 = 1, "Команда 1"
@@ -234,6 +238,7 @@ class Match(models.Model):
     matchzy_match_id = models.BigIntegerField(unique=True, null=True, blank=True, db_index=True)
     source = models.CharField(max_length=16, choices=Origin.choices, default=Origin.MATCHZY)
     match_type = models.CharField(max_length=16, choices=MatchType.choices, default=MatchType.MANUAL)
+    format = models.CharField(max_length=8, choices=MatchFormat.choices, default=MatchFormat.FIVE_V5)
     season = models.ForeignKey(Season, null=True, blank=True, on_delete=models.SET_NULL, related_name="matches")
     team1 = models.ForeignKey(
         Team, null=True, blank=True, on_delete=models.SET_NULL, related_name="matches_as_team1"
@@ -311,6 +316,10 @@ class Match(models.Model):
     @property
     def type_label(self) -> str:
         return self.get_match_type_display()
+
+    @property
+    def format_label(self) -> str:
+        return self.get_format_display()
 
     @property
     def status_badges(self) -> list[str]:

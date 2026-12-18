@@ -259,10 +259,23 @@ def _import_match(existing: Match | None, row: dict, map_rows: list, player_rows
     was_ended = bool(existing is not None and existing.ended_at is not None)
     if existing is None:
         active = Season.objects.filter(is_active=True).first()
+        sides: dict[int, set[str]] = {1: set(), 2: set()}
+        for stat_row in player_rows:
+            side = _resolve_side(str(stat_row.get("team") or "").strip(), alias_t1, alias_t2)
+            if side in (1, 2):
+                sid = str(stat_row.get("steamid64") or "").strip()
+                if sid:
+                    sides[side].add(sid)
+        inferred_format = (
+            Match.MatchFormat.TWO_V2
+            if len(sides[1]) == 2 and len(sides[2]) == 2
+            else Match.MatchFormat.FIVE_V5
+        )
         match = Match.objects.create(
             matchzy_match_id=matchid,
             source=Match.Origin.MATCHZY,
             match_type=Match.MatchType.MANUAL,
+            format=inferred_format,
             season=active,
             team1_name=raw_t1,
             team2_name=raw_t2,

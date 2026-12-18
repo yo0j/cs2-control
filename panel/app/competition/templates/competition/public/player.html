@@ -81,7 +81,7 @@
                       <td class="mono">{{ row.date|date:"d.m.Y" }}</td>
                       <td>
                         <a href="{% url 'stats_match' row.match.pk %}"><strong>{{ row.own_team }}</strong> vs {{ row.opponent }}</a>
-                        <div class="dim" style="font-size: 11.5px;">{{ row.match.type_label }}{% if row.map_names %} · {% for name in row.map_names %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</div>
+                        <div class="dim" style="font-size: 11.5px;">{{ row.match.type_label }}{% if row.match.format == '2v2' %} · 2×2{% endif %}{% if row.map_names %} · {% for name in row.map_names %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</div>
                       </td>
                       <td class="num mono">{{ row.score_own }} : {{ row.score_opp }}</td>
                       <td class="num mono">{{ row.kills }}–{{ row.deaths }}–{{ row.assists }}</td>

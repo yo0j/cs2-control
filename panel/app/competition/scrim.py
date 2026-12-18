@@ -134,7 +134,8 @@ def shuffle_players(players: list[dict]) -> tuple[list[dict], list[dict]]:
     return pool[:half], pool[half:]
 
 
-def validate_mix_players(players: list[dict]) -> list[dict]:
+def validate_mix_players(players: list[dict], team_size: int = 5) -> list[dict]:
+    expected = team_size * 2
     seen = set()
     result = []
     for item in players:
@@ -148,8 +149,10 @@ def validate_mix_players(players: list[dict]) -> list[dict]:
         if not name:
             name = f"Player {steam_id[-4:]}"
         result.append({"steam_id64": steam_id, "name": name, "rating": item.get("rating", 50.0)})
-    if len(result) != 10:
-        raise ScrimError(f"Для микса 5v5 нужно ровно 10 игроков (выбрано {len(result)}).")
+    if len(result) != expected:
+        raise ScrimError(
+            f"Для микса {team_size}×{team_size} нужно ровно {expected} игроков (выбрано {len(result)})."
+        )
     return result
 
 
@@ -180,9 +183,12 @@ def build_match_config(
     knife_round: bool = True,
     team1_id: str = "",
     team2_id: str = "",
+    team_size: int = 5,
 ) -> dict:
     if not match.matchzy_match_id:
         raise ScrimError("У матча не назначен MatchZy ID.")
+    if team_size not in (2, 5):
+        raise ScrimError("Поддерживаются только форматы 5×5 и 2×2.")
     if not MAP_RE.fullmatch(map_name or ""):
         raise ScrimError("Некорректная карта.")
     t1_name = _clean_name(team1_name, "Team A")
@@ -192,8 +198,8 @@ def build_match_config(
     if t1_name.casefold() == t2_name.casefold():
         raise ScrimError("Названия команд должны различаться.")
     for label, roster in (("Team A", team1_players), ("Team B", team2_players)):
-        if len(roster) != 5:
-            raise ScrimError(f"В составе {label} должно быть ровно 5 игроков (сейчас {len(roster)}).")
+        if len(roster) != team_size:
+            raise ScrimError(f"В составе {label} должно быть ровно {team_size} игроков (сейчас {len(roster)}).")
     all_ids = [str(p.get("steam_id64") or "") for p in [*team1_players, *team2_players]]
     if any(not STEAM_RE.fullmatch(sid) for sid in all_ids):
         raise ScrimError("В составе есть некорректный SteamID64.")
@@ -206,14 +212,15 @@ def build_match_config(
             for p in roster
         }
 
-    return {
+    is_wingman = team_size == 2
+    config = {
         "matchid": int(match.matchzy_match_id),
         "maplist": [map_name],
         "maps_pool": [map_name],
         "num_maps": 1,
         "skip_veto": True,
-        "players_per_team": 5,
-        "min_players_to_ready": 5,
+        "players_per_team": team_size,
+        "min_players_to_ready": team_size,
         "team1": {
             "id": team1_id or "team1",
             "name": t1_name,
@@ -227,15 +234,17 @@ def build_match_config(
         "side_type": "standard",
         "map_sides": ["knife"] if knife_round else ["team1_ct"],
         "clinch_series": True,
-        "wingman": False,
-        "cvars": {
+        "wingman": is_wingman,
+    }
+    if not is_wingman:
+        config["cvars"] = {
             "mp_overtime_enable": "1",
             "mp_overtime_maxrounds": "6",
             "mp_overtime_startmoney": "10000",
             "mp_maxrounds": "24",
             "mp_match_can_clinch": "1",
-        },
-    }
+        }
+    return config
 
 
 @transaction.atomic
@@ -249,11 +258,13 @@ def create_pending_match(
     season: Season | None,
     in_standings: bool,
     map_name: str,
+    format: str = Match.MatchFormat.FIVE_V5,
     user=None,
 ) -> Match:
     match = Match.objects.create(
         source=Match.Origin.PANEL,
         match_type=match_type,
+        format=format,
         team1=team1,
         team2=team2,
         team1_name=_clean_name(team1_name, "Team A", 120),
@@ -294,7 +305,7 @@ def launch_match(match: Match, config: dict, confirm_switch: bool = False) -> di
         result = helper_call(
             "scrim.loadmatch",
             {"filename": filename, "config": config},
-            timeout=70,
+            timeout=95,
         )
     except Exception as exc:  # noqa: BLE001
         raise ScrimError(f"Не удалось загрузить матч в MatchZy: {exc}") from exc

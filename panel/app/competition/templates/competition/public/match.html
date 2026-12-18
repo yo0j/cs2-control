@@ -47,6 +47,7 @@
     </div>
     <div class="st-match-hero-meta">
       <span class="badge {% if match.match_type == 'team' %}green{% elif match.match_type == 'mix' %}purple{% else %}gray{% endif %}">{{ match.type_label }}</span>
+      <span class="badge {% if match.format == '2v2' %}purple{% else %}gray{% endif %}">{{ match.format_label }}</span>
       {% if match.season %}<span class="badge blue">{{ match.season.name }}</span>{% endif %}
       <span class="badge gray">Источник: {% if match.source == 'panel' %}панель{% else %}MatchZy{% endif %}</span>
       {% if match.manual_edited %}<span class="badge orange">Правка администратора</span>{% endif %}

@@ -846,7 +846,7 @@ def scrim_loadmatch(params: dict) -> dict:
     last_raw = ""
     last_error = ""
     attempts = 0
-    for attempts in range(1, 13):
+    for attempts in range(1, 21):
         try:
             rcon_exec(f"matchzy_loadmatch {rel}")
         except HelperError as exc:
@@ -864,7 +864,7 @@ def scrim_loadmatch(params: dict) -> dict:
                     pass
         except HelperError as exc:
             last_error = str(exc)
-        if attempts < 12:
+        if attempts < 20:
             time.sleep(1.5)
     return {
         "loaded": loaded,

@@ -236,6 +236,7 @@ class MatchEditForm(forms.Form):
     )
     in_standings = forms.BooleanField(label="Учитывать в таблице сезона", required=False)
     match_type = forms.ChoiceField(label="Тип матча", choices=[])
+    format = forms.ChoiceField(label="Формат", choices=[])
     admin_note = forms.CharField(label="Комментарий к правке", max_length=200, required=False)
 
     def __init__(self, *args, instance: Match | None = None, **kwargs):
@@ -244,6 +245,7 @@ class MatchEditForm(forms.Form):
         self.instance = instance
         super().__init__(*args, **kwargs)
         self.fields["match_type"].choices = Match.MatchType.choices
+        self.fields["format"].choices = Match.MatchFormat.choices
         for name, field in self.fields.items():
             if isinstance(field.widget, forms.CheckboxInput):
                 continue
@@ -259,6 +261,7 @@ class MatchEditForm(forms.Form):
                     "winner_side": instance.winner_side,
                     "in_standings": instance.in_standings,
                     "match_type": instance.match_type,
+                    "format": instance.format,
                     "admin_note": "",
                 }
             )

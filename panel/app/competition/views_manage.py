@@ -37,6 +37,11 @@ from .sync import MATCHZY_ID_BASE, sync_matchzy
 from .teams import admin_save_team, approve_team, archive_team, reject_team, restore_team
 
 MIX_DRAFT_KEY = "scrim_mix_draft"
+MIX_DRAFT_KEYS = {"mix": MIX_DRAFT_KEY, "mix2": "scrim_mix2_draft"}
+MIX_VARIANTS = {
+    "mix": {"format": Match.MatchFormat.FIVE_V5, "team_size": 5, "total": 10, "label": "5×5"},
+    "mix2": {"format": Match.MatchFormat.TWO_V2, "team_size": 2, "total": 4, "label": "2×2"},
+}
 
 
 # ---------------------------------------------------------------------------
@@ -258,7 +263,7 @@ def manage_match_edit(request, pk: int):
         before = (
             f"season={match.season_id}; teams={match.team1_id}-{match.team2_id}; "
             f"score={match.team1_score}:{match.team2_score}; winner={match.winner_side}; "
-            f"in_standings={match.in_standings}; type={match.match_type}"
+            f"in_standings={match.in_standings}; type={match.match_type}; format={match.format}"
         )
         match.season = cd.get("season")
         match.team1 = cd.get("team1")
@@ -268,12 +273,13 @@ def manage_match_edit(request, pk: int):
         match.winner_side = cd["winner_side"]
         match.in_standings = bool(cd.get("in_standings"))
         match.match_type = cd["match_type"]
+        match.format = cd["format"]
         match.manual_edited = True
         match.save()
         after = (
             f"season={match.season_id}; teams={match.team1_id}-{match.team2_id}; "
             f"score={match.team1_score}:{match.team2_score}; winner={match.winner_side}; "
-            f"in_standings={match.in_standings}; type={match.match_type}"
+            f"in_standings={match.in_standings}; type={match.match_type}; format={match.format}"
         )
         note = (cd.get("admin_note") or "").strip()
         log_action(
@@ -389,18 +395,24 @@ def _render_teams_step2(
     return render(request, "competition/manage/scrim.html", context)
 
 
-def _get_mix_draft(request) -> dict | None:
-    draft = request.session.get(MIX_DRAFT_KEY)
+def _get_mix_draft(request, variant: str = "mix") -> dict | None:
+    spec = MIX_VARIANTS.get(variant)
+    if not spec:
+        return None
+    draft = request.session.get(MIX_DRAFT_KEYS[variant])
     if not isinstance(draft, dict):
         return None
     players = draft.get("players")
-    if not isinstance(players, list) or len(players) != 10:
+    if not isinstance(players, list) or len(players) != spec["total"]:
         return None
     return draft
 
 
-def _save_mix_draft(request, draft: dict) -> None:
-    request.session[MIX_DRAFT_KEY] = draft
+def _save_mix_draft(request, draft: dict, variant: str = "mix") -> None:
+    key = MIX_DRAFT_KEYS.get(variant)
+    if not key:
+        return
+    request.session[key] = draft
     request.session.modified = True
 
 
@@ -424,11 +436,13 @@ def _render_mix_select(
     selected_ids=None,
     manual_text: str = "",
     selected_map: str = "",
+    variant: str = "mix",
 ):
+    spec = MIX_VARIANTS[variant]
     if online_players is None:
         online_players, online_error = _online_players_safe()
     if selected_ids is None:
-        if 0 < len(online_players) <= 10:
+        if 0 < len(online_players) <= spec["total"]:
             selected_set = {p["steam_id64"] for p in online_players}
         else:
             selected_set = set()
@@ -436,7 +450,8 @@ def _render_mix_select(
         selected_set = set(selected_ids)
     context = {
         **base,
-        "variant": "mix",
+        "variant": variant,
+        "mix_spec": spec,
         "online_players": online_players,
         "online_error": online_error,
         "selected_ids": selected_set,
@@ -448,12 +463,14 @@ def _render_mix_select(
     return render(request, "competition/manage/scrim.html", context)
 
 
-def _render_mix_preview(request, base: dict, draft: dict, error: str = ""):
+def _render_mix_preview(request, base: dict, draft: dict, error: str = "", variant: str = "mix"):
+    spec = MIX_VARIANTS[variant]
     team1 = _draft_team_players(draft, 1)
     team2 = _draft_team_players(draft, 2)
     context = {
         **base,
-        "variant": "mix",
+        "variant": variant,
+        "mix_spec": spec,
         "step": "preview",
         "draft": draft,
         "team1_players": team1,
@@ -465,7 +482,9 @@ def _render_mix_preview(request, base: dict, draft: dict, error: str = ""):
     return render(request, "competition/manage/scrim.html", context)
 
 
-def _apply_mix_post(request, base: dict, draft: dict) -> tuple[dict, str]:
+def _apply_mix_post(request, base: dict, draft: dict, variant: str = "mix") -> tuple[dict, str]:
+    spec = MIX_VARIANTS[variant]
+    team_size = spec["team_size"]
     team1_name = " ".join((request.POST.get("team1_name") or draft.get("team1_name") or "").split())[:40] or "Team A"
     team2_name = " ".join((request.POST.get("team2_name") or draft.get("team2_name") or "").split())[:40] or "Team B"
     map_name = (request.POST.get("map") or draft.get("map") or base["default_map"]).strip()
@@ -477,13 +496,21 @@ def _apply_mix_post(request, base: dict, draft: dict) -> tuple[dict, str]:
         new_players.append({**item, "team": side})
     t1_count = sum(1 for p in new_players if p["team"] == 1)
     t2_count = sum(1 for p in new_players if p["team"] == 2)
-    if t1_count != 5 or t2_count != 5:
-        return draft, f"Нужно по 5 игроков в каждой команде (сейчас {t1_count} и {t2_count})."
+    if t1_count != team_size or t2_count != team_size:
+        return draft, f"Нужно по {team_size} игроков в каждой команде (сейчас {t1_count} и {t2_count})."
     if not _validate_map(map_name, base["maps"]):
         return draft, "Выберите карту из списка."
     if team1_name.casefold() == team2_name.casefold():
         return draft, "Названия команд должны различаться."
-    return {**draft, "team1_name": team1_name, "team2_name": team2_name, "map": map_name, "players": new_players}, ""
+    return {
+        **draft,
+        "team1_name": team1_name,
+        "team2_name": team2_name,
+        "map": map_name,
+        "format": spec["format"],
+        "team_size": team_size,
+        "players": new_players,
+    }, ""
 
 
 @login_required
@@ -492,18 +519,18 @@ def _apply_mix_post(request, base: dict, draft: dict) -> tuple[dict, str]:
 def manage_scrim(request):
     base = _scrim_base_context(request)
     variant = (request.POST.get("variant") or request.GET.get("mode") or "teams").strip()
-    if variant not in ("teams", "mix"):
+    if variant not in ("teams", "mix", "mix2"):
         variant = "teams"
     action = (request.POST.get("action") or "").strip()
 
     if request.method == "GET":
-        if variant == "mix":
+        if variant in MIX_VARIANTS:
             if request.GET.get("new") == "1":
-                request.session.pop(MIX_DRAFT_KEY, None)
-            draft = _get_mix_draft(request)
+                request.session.pop(MIX_DRAFT_KEYS[variant], None)
+            draft = _get_mix_draft(request, variant)
             if draft:
-                return _render_mix_preview(request, base, draft)
-            return _render_mix_select(request, base)
+                return _render_mix_preview(request, base, draft, variant=variant)
+            return _render_mix_select(request, base, variant=variant)
         return _render_teams_step1(request, base)
 
     # ---- teams ----
@@ -599,7 +626,10 @@ def manage_scrim(request):
         )
         return redirect("stats_match", pk=match.pk)
 
-    # ---- mix ----
+    # ---- mix (5×5 or 2×2) ----
+    if variant not in MIX_VARIANTS:
+        variant = "mix"
+    mix_spec = MIX_VARIANTS[variant]
     if action == "mix_build":
         map_name = (request.POST.get("map") or base["default_map"]).strip()
         manual_text = request.POST.get("manual_players") or ""
@@ -617,7 +647,7 @@ def manage_scrim(request):
         except ScrimError as exc:
             online, online_error = _online_players_safe()
             return _render_mix_select(
-                request, base, error=str(exc), online_players=online, online_error=online_error, selected_ids=selected_ids, manual_text=manual_text, selected_map=map_name
+                request, base, error=str(exc), online_players=online, online_error=online_error, selected_ids=selected_ids, manual_text=manual_text, selected_map=map_name, variant=variant
             )
         for item in manual_players:
             if item["steam_id64"] in seen:
@@ -631,20 +661,21 @@ def manage_scrim(request):
                     selected_ids=selected_ids,
                     manual_text=manual_text,
                     selected_map=map_name,
+                    variant=variant,
                 )
             seen.add(item["steam_id64"])
             selected_players.append(item)
         if not _validate_map(map_name, base["maps"]):
             online, online_error = _online_players_safe()
             return _render_mix_select(
-                request, base, error="Выберите карту из списка.", online_players=online, online_error=online_error, selected_ids=selected_ids, manual_text=manual_text, selected_map=map_name
+                request, base, error="Выберите карту из списка.", online_players=online, online_error=online_error, selected_ids=selected_ids, manual_text=manual_text, selected_map=map_name, variant=variant
             )
         try:
-            players = validate_mix_players(selected_players)
+            players = validate_mix_players(selected_players, team_size=mix_spec["team_size"])
         except ScrimError as exc:
             online, online_error = _online_players_safe()
             return _render_mix_select(
-                request, base, error=str(exc), online_players=online, online_error=online_error, selected_ids=selected_ids, manual_text=manual_text, selected_map=map_name
+                request, base, error=str(exc), online_players=online, online_error=online_error, selected_ids=selected_ids, manual_text=manual_text, selected_map=map_name, variant=variant
             )
         team1, team2 = balance_players(players)
         draft_players = []
@@ -663,24 +694,26 @@ def manage_scrim(request):
             "team2_name": "Team B",
             "players": draft_players,
             "map": map_name,
+            "format": mix_spec["format"],
+            "team_size": mix_spec["team_size"],
         }
-        _save_mix_draft(request, draft)
-        return redirect(reverse("manage_scrim") + "?mode=mix")
+        _save_mix_draft(request, draft, variant)
+        return redirect(reverse("manage_scrim") + f"?mode={variant}")
 
-    draft = _get_mix_draft(request)
+    draft = _get_mix_draft(request, variant)
     if action in ("mix_apply", "mix_balance", "mix_shuffle", "mix_launch", "mix_reset"):
         if not draft:
             messages.error(request, "Черновик микса не найден — соберите состав заново.")
-            return redirect(reverse("manage_scrim") + "?mode=mix&new=1")
+            return redirect(reverse("manage_scrim") + f"?mode={variant}&new=1")
         if action == "mix_reset":
-            request.session.pop(MIX_DRAFT_KEY, None)
-            return redirect(reverse("manage_scrim") + "?mode=mix&new=1")
+            request.session.pop(MIX_DRAFT_KEYS[variant], None)
+            return redirect(reverse("manage_scrim") + f"?mode={variant}&new=1")
         if action == "mix_apply":
-            draft, error = _apply_mix_post(request, base, draft)
+            draft, error = _apply_mix_post(request, base, draft, variant)
             if error:
-                return _render_mix_preview(request, base, draft, error=error)
-            _save_mix_draft(request, draft)
-            return redirect(reverse("manage_scrim") + "?mode=mix")
+                return _render_mix_preview(request, base, draft, error=error, variant=variant)
+            _save_mix_draft(request, draft, variant)
+            return redirect(reverse("manage_scrim") + f"?mode={variant}")
         if action in ("mix_balance", "mix_shuffle"):
             players = [{"steam_id64": p["steam_id64"], "name": p["name"]} for p in draft["players"]]
             if action == "mix_balance":
@@ -699,30 +732,32 @@ def manage_scrim(request):
                         }
                     )
             draft = {**draft, "players": draft_players}
-            _save_mix_draft(request, draft)
-            return redirect(reverse("manage_scrim") + "?mode=mix")
+            _save_mix_draft(request, draft, variant)
+            return redirect(reverse("manage_scrim") + f"?mode={variant}")
         if action == "mix_launch":
             confirm_switch = (request.POST.get("confirm_switch") or "").lower() in {"1", "on", "true", "yes"}
-            draft, edit_error = _apply_mix_post(request, base, draft)
+            draft, edit_error = _apply_mix_post(request, base, draft, variant)
             if edit_error:
-                return _render_mix_preview(request, base, draft, error=edit_error)
-            _save_mix_draft(request, draft)
+                return _render_mix_preview(request, base, draft, error=edit_error, variant=variant)
+            _save_mix_draft(request, draft, variant)
             team1_players = _draft_team_players(draft, 1)
             team2_players = _draft_team_players(draft, 2)
             team1_name = draft.get("team1_name") or "Team A"
             team2_name = draft.get("team2_name") or "Team B"
             map_name = draft.get("map") or base["default_map"]
             try:
-                players = validate_mix_players(draft["players"])
+                validate_mix_players(draft["players"], team_size=mix_spec["team_size"])
             except ScrimError as exc:
-                return _render_mix_preview(request, base, draft, error=str(exc))
-            if len(team1_players) != 5 or len(team2_players) != 5:
-                return _render_mix_preview(request, base, draft, error="Нужно по 5 игроков в каждой команде.")
+                return _render_mix_preview(request, base, draft, error=str(exc), variant=variant)
+            if len(team1_players) != mix_spec["team_size"] or len(team2_players) != mix_spec["team_size"]:
+                return _render_mix_preview(
+                    request, base, draft, error=f"Нужно по {mix_spec['team_size']} игроков в каждой команде.", variant=variant
+                )
             if not _validate_map(map_name, base["maps"]):
-                return _render_mix_preview(request, base, draft, error="Некорректная карта.")
+                return _render_mix_preview(request, base, draft, error="Некорректная карта.", variant=variant)
             if base["needs_switch"] and not confirm_switch:
                 return _render_mix_preview(
-                    request, base, draft, error="Сервер не в режиме скрима — отметьте подтверждение переключения в scrim."
+                    request, base, draft, error="Сервер не в режиме скрима — отметьте подтверждение переключения в scrim.", variant=variant
                 )
             # Preserve the exact team split chosen in the preview.
             roster_a = [{"steam_id64": p["steam_id64"], "name": p["name"]} for p in team1_players]
@@ -737,6 +772,7 @@ def manage_scrim(request):
                 season=season,
                 in_standings=False,
                 map_name=map_name,
+                format=mix_spec["format"],
                 user=request.user,
             )
             try:
@@ -750,31 +786,32 @@ def manage_scrim(request):
                     knife_round=base["knife_round"],
                     team1_id="mix-a",
                     team2_id="mix-b",
+                    team_size=mix_spec["team_size"],
                 )
                 launch_match(match, config, confirm_switch=confirm_switch)
             except ScrimError as exc:
                 cleanup_pending_match(match)
-                log_action(request, "scrim.launch", target=f"match:{match.pk}", detail=f"mix: {exc}", success=False)
-                return _render_mix_preview(request, base, draft, error=str(exc))
+                log_action(request, "scrim.launch", target=f"match:{match.pk}", detail=f"mix {mix_spec['label']}: {exc}", success=False)
+                return _render_mix_preview(request, base, draft, error=str(exc), variant=variant)
             log_action(
                 request,
                 "scrim.launch",
                 target=f"match:{match.pk}",
-                detail=f"type=mix; {team1_name} vs {team2_name}; map={map_name}; matchzy_id={match.matchzy_match_id}; season={season.pk if season else 'none'}",
+                detail=f"type=mix; format={mix_spec['format']}; {team1_name} vs {team2_name}; map={map_name}; matchzy_id={match.matchzy_match_id}; season={season.pk if season else 'none'}",
             )
-            request.session.pop(MIX_DRAFT_KEY, None)
+            request.session.pop(MIX_DRAFT_KEYS[variant], None)
             messages.success(
                 request,
-                "Микс загружен в MatchZy. Игрокам нужно подключиться, зайти в свою команду и написать .ready.",
+                f"Микс {mix_spec['label']} загружен в MatchZy. Игрокам нужно подключиться, зайти в свою команду и написать .ready.",
             )
             return redirect("stats_match", pk=match.pk)
 
     # Unknown POST action: back to current step.
-    draft = _get_mix_draft(request)
-    if variant == "mix":
+    if variant in MIX_VARIANTS:
+        draft = _get_mix_draft(request, variant)
         if draft:
-            return _render_mix_preview(request, base, draft)
-        return _render_mix_select(request, base)
+            return _render_mix_preview(request, base, draft, variant=variant)
+        return _render_mix_select(request, base, variant=variant)
     return _render_teams_step1(request, base)
 
 

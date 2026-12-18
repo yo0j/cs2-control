@@ -94,6 +94,7 @@
                     {% if match.match_type == 'team' %}<span class="badge green">Командный</span>
                     {% elif match.match_type == 'mix' %}<span class="badge purple">Микс</span>
                     {% else %}<span class="badge gray">Вне зачёта</span>{% endif %}
+                    <span class="badge {% if match.format == '2v2' %}purple{% else %}gray{% endif %}">{{ match.format_label }}</span>
                     {% if match.is_counted %}<span class="badge blue">В зачёте</span>{% endif %}
                   </td>
                   <td class="dim">{% if match.season %}{{ match.season.name }}{% else %}—{% endif %}</td>

@@ -6,7 +6,7 @@
   <div class="page-head">
     <div>
       <h1 class="page-title">Запуск скрима</h1>
-      <p class="page-sub">Матч 5v5 через MatchZy: зарегистрированные команды или микс с авто-балансом и ручной правкой.</p>
+      <p class="page-sub">Матчи через MatchZy: зарегистрированные команды 5v5, микс 5v5 или микс 2×2 (Wingman) с авто-балансом и ручной правкой.</p>
     </div>
     <div class="page-actions">
       <span class="badge {% if current_mode == 'scrim' %}green{% else %}orange{% endif %}">Режим сервера: {{ current_mode }}</span>
@@ -78,6 +78,7 @@
   <div class="st-tabs" style="margin-bottom: 18px;">
     <a class="st-tab {% if variant == 'teams' %}active{% endif %}" href="{% url 'manage_scrim' %}?mode=teams">Зарегистрированные команды</a>
     <a class="st-tab {% if variant == 'mix' %}active{% endif %}" href="{% url 'manage_scrim' %}?mode=mix">Микс 5v5</a>
+    <a class="st-tab {% if variant == 'mix2' %}active{% endif %}" href="{% url 'manage_scrim' %}?mode=mix2">Микс 2×2</a>
   </div>
 
   {% if variant == 'teams' %}
@@ -214,15 +215,15 @@
       <section class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">Предпросмотр микса</h2>
+            <h2 class="card-title">Предпросмотр микса {{ mix_spec.label }}</h2>
             <p class="card-sub">Состав подобран змейкой по рейтингу игроков. Всё можно поправить вручную: имена команд, карту, игроков в командах; затем пересчитать баланс или перемешать заново.</p>
           </div>
-          <span class="badge purple">Микс · вне зачёта</span>
+          <span class="badge purple">Микс {{ mix_spec.label }} · вне зачёта</span>
         </div>
         <div class="card-body">
           <form method="post" action="{% url 'manage_scrim' %}" data-overlay-submitter="mix_launch" data-overlay-title="Загружаем микс в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в scrim и перезапускается (~30–40 секунд), затем микс загрузится в MatchZy.{% else %}Загружаем конфиг микса в MatchZy.{% endif %}">
             {% csrf_token %}
-            <input type="hidden" name="variant" value="mix">
+            <input type="hidden" name="variant" value="{{ variant }}">
             <div class="form-grid">
               <div class="field">
                 <label class="label" for="id_team1_name">Название Team A</label>
@@ -246,7 +247,7 @@
               <div class="st-mix-team">
                 <div class="st-mix-team-head">
                   <span class="st-team-mark" style="--team-color: #ff9f1c;">A</span>
-                  <div><strong>{{ draft.team1_name }}</strong><small>5 игроков</small></div>
+                  <div><strong>{{ draft.team1_name }}</strong><small>{{ mix_spec.team_size }} в команде</small></div>
                 </div>
                 <div class="st-mix-roster">
                   {% for p in team1_players %}
@@ -268,7 +269,7 @@
               <div class="st-mix-team">
                 <div class="st-mix-team-head">
                   <span class="st-team-mark" style="--team-color: #4ea1ff;">B</span>
-                  <div><strong>{{ draft.team2_name }}</strong><small>5 игроков</small></div>
+                  <div><strong>{{ draft.team2_name }}</strong><small>{{ mix_spec.team_size }} в команде</small></div>
                 </div>
                 <div class="st-mix-roster">
                   {% for p in team2_players %}
@@ -304,7 +305,7 @@
               <button class="btn btn-danger" type="submit" name="action" value="mix_reset">Сбросить</button>
             </div>
             <div class="help" style="margin-top: 10px;">
-              «Применить правки» сохраняет имена, карту и выбранные команды игроков (нужно по 5 в каждой). Для запуска можно нажать сразу —
+              «Применить правки» сохраняет имена, карту и выбранные команды игроков (нужно по {{ mix_spec.team_size }} в каждой). Для запуска можно нажать сразу —
               текущие значения формы будут применены. После загрузки игроки подключаются и пишут <span class="mono">.ready</span>; микс идёт вне таблицы сезона.
             </div>
           </form>
@@ -314,15 +315,15 @@
       <section class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">Микс 5v5</h2>
-            <p class="card-sub">Выберите ровно 10 игроков: подключённых к серверу сейчас и/или введите SteamID64 вручную. Панель сбалансирует составы по рейтингу, затем всё можно поправить.</p>
+            <h2 class="card-title">Микс {{ mix_spec.label }}</h2>
+            <p class="card-sub">Выберите ровно {{ mix_spec.total }} игроков: подключённых к серверу сейчас и/или введите SteamID64 вручную. Панель сбалансирует составы по рейтингу, затем всё можно поправить.</p>
           </div>
           <span class="badge purple">Авто-баланс + правка</span>
         </div>
         <div class="card-body">
           <form method="post" action="{% url 'manage_scrim' %}">
             {% csrf_token %}
-            <input type="hidden" name="variant" value="mix">
+            <input type="hidden" name="variant" value="{{ variant }}">
             <input type="hidden" name="action" value="mix_build">
             <div class="field">
               <label class="label" for="id_map">Карта</label>
@@ -361,7 +362,7 @@
             <div class="field" style="margin-top: 16px;">
               <label class="label" for="id_manual_players">Добавить игроков вручную (если не выбраны выше)</label>
               <textarea class="input mono" id="id_manual_players" name="manual_players" rows="4" placeholder="76561198072136100 zero&#10;76561198000000002 PlayerName">{{ manual_text }}</textarea>
-              <div class="help">По одному игроку на строку: <span class="mono">SteamID64 Ник</span>. Всего вместе с отмеченными онлайн должно быть ровно 10 игроков.</div>
+              <div class="help">По одному игроку на строку: <span class="mono">SteamID64 Ник</span>. Всего вместе с отмеченными онлайн должно быть ровно {{ mix_spec.total }} игроков ({{ mix_spec.label }}).</div>
             </div>
 
             <div class="form-actions" style="margin-top: 16px;">
