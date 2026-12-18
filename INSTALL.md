@@ -133,7 +133,7 @@ sudo ./install.sh --yes \
 ```bash
 sudo cs2-control status
 sudo cs2-control doctor
-sudo cs2-control mode practice|scrim|competitive|casual|deathmatch
+sudo cs2-control mode practice|scrim|wingman|competitive|casual|deathmatch
 sudo cs2-control update
 sudo cs2-control backup
 sudo cs2-control backups

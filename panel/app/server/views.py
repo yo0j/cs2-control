@@ -427,7 +427,7 @@ def settings_scrim(request):
                 request,
                 "Настройки скрима сохранены. Сейчас идёт матч — новые правила применятся к следующему матчу без перезапуска сервера.",
             )
-        elif current_mode == "scrim":
+        elif current_mode in ("scrim", "wingman"):
             if not service_active:
                 messages.success(
                     request,

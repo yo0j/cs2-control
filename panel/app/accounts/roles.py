@@ -12,7 +12,7 @@ ROLE_LABELS = dict(ROLE_CHOICES)
 # (codename on server app, label, description)
 PERMISSIONS = [
     ("view_dashboard", "Просмотр дашборда", "Статус сервера, игроки, метрики, плагины"),
-    ("switch_mode", "Переключение режимов", "Practice / scrim / competitive / casual / deathmatch"),
+    ("switch_mode", "Переключение режимов", "Practice / scrim / wingman / competitive / casual / deathmatch"),
     ("use_rcon", "RCON-консоль", "Разрешённые серверные команды из панели"),
     ("manage_players", "Управление игроками", "Кик, бан и объявления в чат"),
     ("view_lineups", "Каталог раскаток", "Сохранённые раскидки NadeLauncher и MatchZy"),

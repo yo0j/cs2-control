@@ -36,7 +36,7 @@ RCON_ENV_FILE = os.environ.get("CS2_RCON_ENV_FILE", f"{CONFIG_DIR}/rcon.env")
 UPDATE_LOG = os.environ.get("CS2_UPDATE_LOG", "/var/log/cs2-control/update.log")
 SERVICE = os.environ.get("CS2_SYSTEMD_SERVICE", "cs2")
 MODE_BIN = os.environ.get("CS2_MODE_BIN", "/usr/local/bin/cs2-mode")
-ALLOWED_MODES = ("practice", "scrim", "competitive", "casual", "deathmatch")
+ALLOWED_MODES = ("practice", "scrim", "wingman", "competitive", "casual", "deathmatch")
 VANILLA_MODES = ("competitive", "casual", "deathmatch")
 BOT_OVERRIDE_FILES = {
     "casual": "gamemode_casual_server.cfg",
@@ -44,6 +44,8 @@ BOT_OVERRIDE_FILES = {
     "deathmatch": "gamemode_deathmatch_server.cfg",
 }
 SCRIM_MODE = "scrim"
+WINGMAN_MODE = "wingman"
+MATCH_MODES = (SCRIM_MODE, WINGMAN_MODE)
 MAPS_DIR = os.environ.get("CS2_MAPS_DIR", f"{SERVER_DIR}/game/csgo/maps")
 MAP_RE = re.compile(r"^(de|cs)_[a-z0-9_]+$")
 SCRIM_PENDING_FILE = os.path.join(CONFIG_DIR, "scrim.pending.json")
@@ -457,7 +459,7 @@ def settings_map_set(params: dict) -> dict:
     if not service_active:
         return result
     try:
-        if mode == SCRIM_MODE:
+        if mode in MATCH_MODES:
             status_raw = rcon_exec("get5_status")
             status_obj = _extract_json_object(status_raw)
             gamestate = status_obj.get("gamestate") if isinstance(status_obj, dict) else None
@@ -476,11 +478,13 @@ def settings_scrim_set(params: dict) -> dict:
     playout = _bool_param(params, "playout")
     damage = _bool_param(params, "damage_report")
     ready = _int_param(params, "ready_required", 1, 30)
-    path = _mode_path(SCRIM_MODE, "config_override.cfg")
-    _cfg_set(path, "matchzy_knife_enabled_default", "1" if knife else "0")
-    _cfg_set(path, "matchzy_playout_enabled_default", "1" if playout else "0")
-    _cfg_set(path, "matchzy_enable_damage_report", "1" if damage else "0")
-    _cfg_set(path, "matchzy_minimum_ready_required", str(ready))
+    for target_mode in MATCH_MODES:
+        path = _mode_path(target_mode, "config_override.cfg")
+        if path.is_file():
+            _cfg_set(path, "matchzy_knife_enabled_default", "1" if knife else "0")
+            _cfg_set(path, "matchzy_playout_enabled_default", "1" if playout else "0")
+            _cfg_set(path, "matchzy_enable_damage_report", "1" if damage else "0")
+            _cfg_set(path, "matchzy_minimum_ready_required", str(ready))
 
     current = current_mode()
     service_active = _service_is_active()
@@ -494,7 +498,7 @@ def settings_scrim_set(params: dict) -> dict:
         "output": "",
         "status": system_status(),
     }
-    if current != SCRIM_MODE or not service_active:
+    if current not in MATCH_MODES or not service_active:
         return result
     try:
         status_raw = rcon_exec("get5_status")
@@ -775,7 +779,7 @@ def scrim_status(_params: dict) -> dict:
     status_obj = _extract_json_object(output)
     applied = None
     if (
-        mode == SCRIM_MODE
+        mode in MATCH_MODES
         and isinstance(status_obj, dict)
         and status_obj.get("gamestate") == "none"
         and Path(SCRIM_PENDING_FILE).is_file()
@@ -837,7 +841,7 @@ def scrim_loadmatch(params: dict) -> dict:
 
     rel = f"MatchZy/{base}"
     scrim_settings_applied = None
-    if current_mode() == SCRIM_MODE:
+    if current_mode() in MATCH_MODES:
         scrim_settings_applied = _apply_scrim_runtime(get_scrim_settings())
         if scrim_settings_applied["ok"]:
             _clear_scrim_pending()

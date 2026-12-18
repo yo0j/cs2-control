@@ -1,6 +1,6 @@
 #!/bin/bash
 # Switch CS2 server mode and restart the service.
-# Usage: sudo cs2-mode <practice|scrim|competitive|casual|deathmatch|status|list>
+# Usage: sudo cs2-mode <practice|scrim|wingman|competitive|casual|deathmatch|status|list>
 set -euo pipefail
 
 CONFIG_FILE="${CS2_CONTROL_CONFIG:-/etc/cs2-control/config.env}"
@@ -22,7 +22,7 @@ GAME_USER="${CS2_GAME_USER:-cs2}"
 GAME_GROUP="${CS2_GAME_GROUP:-$GAME_USER}"
 RUNTIME_DIR="${CS2_RUNTIME_DIR:-/run/cs2-control}"
 
-MODES=(practice scrim competitive casual deathmatch)
+MODES=(practice scrim wingman competitive casual deathmatch)
 MATCHZY_DLL="$CSGO_DIR/addons/counterstrikesharp/plugins/MatchZy/MatchZy.dll"
 NADE_DLL="$CSGO_DIR/addons/counterstrikesharp/plugins/NadeLauncher/NadeLauncher.dll"
 
@@ -33,6 +33,7 @@ Usage: sudo cs2-mode <mode|status|list>
 Modes:
   practice      тренировка (MatchZy practice, бесконечный варм)
   scrim         скрим 5v5 (MatchZy match mode: ready/knife/pauses)
+  wingman       соревновательный 2×2 (Wingman, MatchZy match mode; алиасы: 2v2, 2x2)
   competitive   ванильный Competitive
   casual        ванильный Casual
   deathmatch    ванильный Deathmatch
@@ -128,11 +129,11 @@ disable_dll() {
 # MatchZy always boots with its default autostart mode (match mode) before
 # config overrides are read, and its sleep.cfg overwrites vanilla game-mode
 # cvars. NadeLauncher can do the same if activated. So for vanilla modes the
-# plugin DLLs are moved aside completely; practice/scrim restore them.
+# plugin DLLs are moved aside completely; practice/scrim/wingman restore them.
 configure_plugins() {
     local mode=$1
     case "$mode" in
-        practice|scrim)
+        practice|scrim|wingman)
             enable_dll "$MATCHZY_DLL"
             enable_dll "$NADE_DLL"
             ;;
@@ -204,15 +205,19 @@ case "$1" in
     list)
         list_modes
         ;;
-    practice|scrim|competitive|casual|deathmatch)
+    practice|scrim|wingman|2v2|2x2|competitive|casual|deathmatch)
         require_root
+        mode="$1"
+        case "$mode" in
+            2v2|2x2) mode="wingman" ;;
+        esac
         mkdir -p "$RUNTIME_DIR"
         exec 9>"$RUNTIME_DIR/cs2-mode.lock"
         if ! flock -n 9; then
             echo "cs2-mode: переключение уже выполняется" >&2
             exit 1
         fi
-        switch_mode "$1"
+        switch_mode "$mode"
         ;;
     *)
         usage >&2

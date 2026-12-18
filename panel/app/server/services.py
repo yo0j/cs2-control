@@ -29,6 +29,15 @@ MODES = [
         "tag": "30 слотов",
     },
     {
+        "key": "wingman",
+        "label": "2×2 Wingman",
+        "code": "WG",
+        "subtitle": "Wingman 2×2",
+        "description": "Соревновательный Wingman 2×2 через MatchZy: 4 игрока, овертайм, ножевой раунд.",
+        "accent": "blue",
+        "tag": "30 слотов",
+    },
+    {
         "key": "competitive",
         "label": "Соревновательный",
         "code": "CP",

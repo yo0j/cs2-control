@@ -33,7 +33,7 @@
           <div class="map-current">
             <span class="muted">Сейчас на сервере:</span>
             <span class="badge blue">{{ current_map|default:"—" }}</span>
-            {% if current_mode == 'scrim' %}
+            {% if current_mode == 'scrim' or current_mode == 'wingman' %}
               <span class="badge red">сбросит текущий матч</span>
             {% endif %}
           </div>
@@ -62,13 +62,13 @@
       <section class="card" id="scrim-settings">
         <div class="card-head">
           <div>
-            <h2 class="card-title">Скрим 5v5</h2>
+            <h2 class="card-title">Правила матчей MatchZy (5v5 и 2×2)</h2>
             <p class="card-sub">
-              Правила матча MatchZy.
-              {% if current_mode == 'scrim' %}Сейчас активен скрим — изменения применяются сразу, без перезапуска сервера (если идёт матч — к следующему матчу).{% else %}Сохранятся как настройки по умолчанию для следующего скрима.{% endif %}
+              Правила матчей MatchZy для скрима 5v5 и Wingman 2×2.
+              {% if current_mode == 'scrim' or current_mode == 'wingman' %}Сейчас активен режим матчей MatchZy — изменения применяются сразу, без перезапуска сервера (если идёт матч — к следующему матчу).{% else %}Сохранятся как настройки по умолчанию для следующего скрима/Wingman.{% endif %}
             </p>
           </div>
-          {% if current_mode == 'scrim' %}
+          {% if current_mode == 'scrim' or current_mode == 'wingman' %}
             <span class="badge green">Активен</span>
           {% else %}
             <span class="badge gray">Не активен</span>
@@ -106,7 +106,7 @@
               </div>
             </div>
             <button class="btn btn-primary" type="submit">
-              {% if current_mode == 'scrim' %}Сохранить и применить{% else %}Сохранить настройки скрима{% endif %}
+              {% if current_mode == 'scrim' or current_mode == 'wingman' %}Сохранить и применить{% else %}Сохранить правила матчей{% endif %}
             </button>
           </form>
         </div>

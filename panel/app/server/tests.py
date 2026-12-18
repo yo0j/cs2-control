@@ -150,6 +150,18 @@ class SettingsHotApplyViewTests(TestCase):
         self.assertContains(response, "применить сразу не удалось")
         self.assertContains(response, "boom")
 
+    def test_wingman_mode_is_available_and_switchable(self):
+        from server import services
+
+        keys = [mode["key"] for mode in services.MODES]
+        self.assertIn("wingman", keys)
+        self.assertNotIn("wingman", services.VANILLA_MODE_KEYS)
+        self.assertEqual(services.MODES[keys.index("wingman")]["label"], "2×2 Wingman")
+        with patch("server.views.services.switch_mode", return_value={"mode": "wingman", "output": ""}) as mocked:
+            response = self.client.post(reverse("switch_mode"), {"mode": "wingman"})
+        self.assertEqual(response.status_code, 302)
+        mocked.assert_called_once_with("wingman")
+
     def test_bots_live_applied_and_inactive(self):
         with patch("server.views.services.set_bot_settings", return_value=self._bots_result()):
             response = self.client.post(

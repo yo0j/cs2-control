@@ -92,7 +92,7 @@
           <span class="badge blue">5v5 · MatchZy</span>
         </div>
         <div class="card-body">
-          <form method="post" action="{% url 'manage_scrim' %}" data-overlay-title="Загружаем матч в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в scrim и перезапускается (~30–40 секунд), затем матч загрузится в MatchZy.{% else %}Загружаем конфиг матча в MatchZy.{% endif %}">
+          <form method="post" action="{% url 'manage_scrim' %}" data-overlay-title="Загружаем матч в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в {{ target_mode }} и перезапускается (~30–40 секунд), затем матч загрузится в MatchZy.{% else %}Загружаем конфиг матча в MatchZy.{% endif %}">
             {% csrf_token %}
             <input type="hidden" name="variant" value="teams">
             <input type="hidden" name="action" value="launch_teams">
@@ -140,7 +140,7 @@
             {% if needs_switch %}
               <label class="check-row st-switch-confirm">
                 <input type="checkbox" name="confirm_switch" value="1" required>
-                <span>Сервер сейчас в режиме <strong>{{ current_mode }}</strong> — переключить его в <strong>scrim</strong> и перезапустить (обычно 30–40 секунд, текущая игра прервётся).</span>
+                <span>Сервер сейчас в режиме <strong>{{ current_mode }}</strong> — переключить его в <strong>{{ target_mode }}</strong> и перезапустить (обычно 30–40 секунд, текущая игра прервётся).</span>
               </label>
             {% endif %}
             <div class="form-actions" style="margin-top: 18px;">
@@ -221,7 +221,7 @@
           <span class="badge purple">Микс {{ mix_spec.label }} · вне зачёта</span>
         </div>
         <div class="card-body">
-          <form method="post" action="{% url 'manage_scrim' %}" data-overlay-submitter="mix_launch" data-overlay-title="Загружаем микс в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в scrim и перезапускается (~30–40 секунд), затем микс загрузится в MatchZy.{% else %}Загружаем конфиг микса в MatchZy.{% endif %}">
+          <form method="post" action="{% url 'manage_scrim' %}" data-overlay-submitter="mix_launch" data-overlay-title="Загружаем микс в MatchZy…" data-overlay-text="{% if needs_switch %}Сервер переключается в {{ target_mode }} и перезапускается (~30–40 секунд), затем микс загрузится в MatchZy.{% else %}Загружаем конфиг микса в MatchZy.{% endif %}">
             {% csrf_token %}
             <input type="hidden" name="variant" value="{{ variant }}">
             <div class="form-grid">
@@ -293,7 +293,7 @@
             {% if needs_switch %}
               <label class="check-row st-switch-confirm">
                 <input type="checkbox" name="confirm_switch" value="1">
-                <span>Сервер сейчас в режиме <strong>{{ current_mode }}</strong> — переключить его в <strong>scrim</strong> и перезапустить (обычно 30–40 секунд, текущая игра прервётся).</span>
+                <span>Сервер сейчас в режиме <strong>{{ current_mode }}</strong> — переключить его в <strong>{{ target_mode }}</strong> и перезапустить (обычно 30–40 секунд, текущая игра прервётся).</span>
               </label>
             {% endif %}
 

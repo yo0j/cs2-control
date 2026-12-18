@@ -5,11 +5,11 @@
 тренировки, скримов, Competitive, Casual и Deathmatch, каталогом раскаток,
 демками, RCON, бэкапами и управлением пользователями.
 
-Версия: `0.2.2` (см. `VERSION`, `CHANGELOG.md`).
+Версия: `0.3.0` (см. `VERSION`, `CHANGELOG.md`).
 
 > English: CS2 Control is an opinionated all-in-one installer and web panel for
 > a private team CS2 server (Ubuntu/Debian x86_64, systemd, Docker for panel).
-> Features: practice/scrim/competitive/casual/deathmatch modes, MatchZy +
+> Features: practice/scrim/wingman (2x2)/competitive/casual/deathmatch modes, MatchZy +
 > NadeLauncher grenade lineups, RCON allowlist, demos, backups, logs, RBAC,
 > optional TOTP 2FA, first-run setup token, public competitive portal with team
 > registration, seasons, MatchZy stats, and scrim launching. See `INSTALL.md`
@@ -48,8 +48,8 @@ sudo ./install.sh --yes --server-name "My Team" --admin-steamid 7656119807218409
 3. ставит SteamCMD и CS2 dedicated server (`app_update 730`);
 4. ставит Metamod 2.0.0-git1494, MatchZy 0.9.3 (with CSSharp) и
    NadeLauncher 1.0.3 — с проверкой SHA256;
-5. рендерит 5 режимов (`practice`, `scrim`, `competitive`, `casual`, `deathmatch`)
-   с вашими именем/паролями/картой;
+5. рендерит 6 режимов (`practice`, `scrim`, `wingman`, `competitive`, `casual`,
+   `deathmatch`) с вашими именем/паролями/картой;
 6. ставит `cs2-mode`, `cs2-update`, `cs2-rcon`, `cs2-control`, host-helper и
    systemd-юниты (`cs2.service`, `cs2-control-helper.service`,
    `cs2-update.timer`);
@@ -64,9 +64,10 @@ sudo ./install.sh --yes --server-name "My Team" --admin-steamid 7656119807218409
 
 ## Возможности
 
-- **5 режимов:** тренировка (MatchZy practice + NadeLauncher), скрим 5v5
-  (MatchZy match mode), ванильные Competitive / Casual / Deathmatch.
-  Переключение — из панели или `sudo cs2-control mode <mode>`.
+- **6 режимов:** тренировка (MatchZy practice + NadeLauncher), скрим 5v5
+  (MatchZy match mode), **2×2 Wingman** (MatchZy match mode, `game_mode 2`),
+  ванильные Competitive / Casual / Deathmatch. Переключение — из панели или
+  `sudo cs2-control mode <mode>` (алиасы `2v2`/`2x2` для wingman).
 - **Панель:** дашборд (A2S, CPU/RAM/диск, плагины), live-список игроков,
   кик/бан/объявления, RCON-консоль с allowlist, каталог раскаток NadeLauncher
   и MatchZy, демки, бэкапы, логи, журнал действий.
@@ -94,9 +95,9 @@ sudo ./install.sh --yes --server-name "My Team" --admin-steamid 7656119807218409
   - **Запуск скрима** (`/manage/scrim/`) — матч зарегистрированных команд
     (выбор 5 стартующих из 5–7), микс 5×5 (игроки онлайн/вручную,
     авто-баланс по рейтингу + ручная правка/перемешивание) и **микс 2×2
-    (Wingman)** — 4 игрока, авто-баланс 2 на 2 и ручная правка; конфиг
-    загружается в MatchZy через `matchzy_loadmatch`, при необходимости с
-    подтверждённым переключением сервера в `scrim`.
+    (Wingman)** — 4 игрока, авто-баланс 2 на 2 и ручная правка; для 2×2
+    сервер переключается в отдельный режим `wingman`; конфиг загружается в
+    MatchZy через `matchzy_loadmatch`.
 - **Пользователи и права:** роли Администратор / Оператор / Наблюдатель /
   Настраиваемый + точечные права (`view_stats`, `start_scrim`,
   `manage_competition` и др.); временные пароли с обязательной сменой;
@@ -121,7 +122,7 @@ Caddy (Docker) ── reverse_proxy ── Django + Gunicorn (Docker, uid cs2pan
                                          │ unix-socket /run/cs2-control/helper.sock
                                     host-helper (systemd, root, allowlist)
                                          ├─ systemctl status/restart cs2
-                                         ├─ cs2-mode (5 режимов)
+                                         ├─ cs2-mode (6 режимов)
                                          ├─ RCON (allowlist; пароль на хосте)
                                          ├─ метрики хоста / journalctl
                                          └─ настройки (карта, скрим, боты)
@@ -147,6 +148,7 @@ sudo cs2-control doctor
 sudo cs2-control setup-url
 sudo cs2-control mode status
 sudo cs2-control mode scrim
+sudo cs2-control mode wingman
 sudo cs2-control update
 sudo cs2-control backup
 sudo cs2-control backups
@@ -223,7 +225,7 @@ cs2-control/
 ├── README.md, INSTALL.md, CHANGELOG.md, LICENSE, NOTICE.md
 ```
 
-## Ограничения 0.2.2
+## Ограничения 0.3.0
 
 - Публичный доступ с Let's Encrypt не автоматизирован: портал `/stats/` и
   регистрация `/register/` работают без входа, но панель пока слушает LAN IP

@@ -29,19 +29,20 @@ class HelperSettingsHotApplyTests(unittest.TestCase):
         self.match_dir.mkdir()
         for map_name in ("de_dust2", "de_mirage"):
             (self.maps / f"{map_name}.vpk").write_bytes(b"")
-        for mode in ("practice", "scrim", "competitive", "casual", "deathmatch"):
+        for mode in ("practice", "scrim", "wingman", "competitive", "casual", "deathmatch"):
             mode_dir = self.modes / mode
             mode_dir.mkdir()
             (mode_dir / "mode.env").write_text(f"+game_type 0 +map de_dust2 +maxplayers 30\n", encoding="utf-8")
             (mode_dir / "server.cfg").write_text("hostname \"Test\"\nbot_quota 0\nbot_difficulty 1\n", encoding="utf-8")
-        (self.modes / "scrim" / "config_override.cfg").write_text(
-            "matchzy_autostart_mode 1\n"
-            "matchzy_knife_enabled_default 1\n"
-            "matchzy_minimum_ready_required 10\n"
-            "matchzy_playout_enabled_default 1\n"
-            "matchzy_enable_damage_report 1\n",
-            encoding="utf-8",
-        )
+            if mode in ("scrim", "wingman"):
+                (mode_dir / "config_override.cfg").write_text(
+                    "matchzy_autostart_mode 1\n"
+                    "matchzy_knife_enabled_default 1\n"
+                    "matchzy_minimum_ready_required 10\n"
+                    "matchzy_playout_enabled_default 1\n"
+                    "matchzy_enable_damage_report 1\n",
+                    encoding="utf-8",
+                )
         common = self.modes / "common"
         common.mkdir()
         for filename in (
@@ -112,6 +113,17 @@ class HelperSettingsHotApplyTests(unittest.TestCase):
         self.assertTrue(result["applied_live"])
         self.assertEqual(calls, ["get5_status", "css_endmatch", "changelevel de_mirage"])
         self.assertIn("+map de_mirage", (self.modes / "scrim" / "mode.env").read_text(encoding="utf-8"))
+
+    def test_map_in_wingman_with_loaded_match_ends_match_first(self):
+        self._set_mode("wingman")
+        calls = []
+        with patch.object(helper, "_service_is_active", return_value=True), patch.object(
+            helper, "rcon_exec", side_effect=self._rcon(calls, gamestate="live")
+        ):
+            result = helper.settings_map_set({"map": "de_mirage"})
+        self.assertTrue(result["applied_live"])
+        self.assertEqual(calls, ["get5_status", "css_endmatch", "changelevel de_mirage"])
+        self.assertIn("+map de_mirage", (self.modes / "wingman" / "mode.env").read_text(encoding="utf-8"))
 
     def test_map_saved_when_service_inactive(self):
         calls = []
@@ -186,6 +198,26 @@ class HelperSettingsHotApplyTests(unittest.TestCase):
         self.assertIn("matchzy_knife_enabled_default 0", calls)
         self.assertTrue(status["scrim_settings_applied"]["ok"])
         self.assertFalse(self.pending_file.exists())
+
+    def test_scrim_settings_apply_live_in_wingman_mode_and_sync_both_configs(self):
+        self._set_mode("wingman")
+        calls = []
+        with patch.object(helper, "_service_is_active", return_value=True), patch.object(
+            helper, "rcon_exec", side_effect=self._rcon(calls, gamestate="none")
+        ):
+            result = helper.settings_scrim_set(
+                {"knife_round": False, "playout": False, "damage_report": False, "ready_required": 4}
+            )
+        self.assertTrue(result["applied_live"])
+        self.assertEqual(result["current_mode"], "wingman")
+        self.assertIn("matchzy_knife_enabled_default 0", calls)
+        self.assertIn("matchzy_minimum_ready_required 4", calls)
+        for mode in ("scrim", "wingman"):
+            text = (self.modes / mode / "config_override.cfg").read_text(encoding="utf-8")
+            self.assertIn("matchzy_knife_enabled_default 0", text)
+            self.assertIn("matchzy_playout_enabled_default 0", text)
+            self.assertIn("matchzy_enable_damage_report 0", text)
+            self.assertIn("matchzy_minimum_ready_required 4", text)
 
     def test_scrim_settings_other_mode_or_inactive_service(self):
         calls = []

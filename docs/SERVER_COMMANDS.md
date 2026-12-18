@@ -120,8 +120,8 @@ connect <IP>:27015
 
 ## 4. NadeLauncher (тренировка раскидок)
 
-Плагин NadeLauncher работает в `practice` и `scrim`, но **перед официальным
-матчем его лучше выключить**. Команды работают с `!` (или `.`):
+Плагин NadeLauncher работает в `practice`, `scrim` и `wingman`, но **перед
+официальным матчем его лучше выключить**. Команды работают с `!` (или `.`):
 
 | Команда | Кто может | Что делает |
 |---|---|---|
@@ -260,6 +260,7 @@ sudo cs2-control doctor
 sudo cs2-control setup-url
 sudo cs2-control mode status
 sudo cs2-control mode scrim
+sudo cs2-control mode wingman
 sudo cs2-control update
 sudo cs2-control backup
 sudo cs2-control backups
@@ -281,6 +282,7 @@ sudo cs2-mode status
 sudo cs2-mode list
 sudo cs2-mode practice
 sudo cs2-mode scrim
+sudo cs2-mode wingman        # алиасы: 2v2, 2x2
 sudo cs2-mode competitive
 sudo cs2-mode casual
 sudo cs2-mode deathmatch
@@ -415,7 +417,7 @@ sudo cs2-rcon "css_prac"
 
 - в `competitive` / `casual` / `deathmatch` это ожидаемо (DLL MatchZy и
   NadeLauncher отключены специально);
-- в `practice` / `scrim` проверьте `sudo cs2-rcon "meta list"` и
+- в `practice` / `scrim` / `wingman` проверьте `sudo cs2-rcon "meta list"` и
   `sudo journalctl -u cs2 -n 200`.
 
 **Сервер не отвечает после переключения режима:**

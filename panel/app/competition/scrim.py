@@ -12,6 +12,8 @@ from .stats import rating_for_steam_ids
 from .sync import MATCHZY_ID_BASE, PANEL_MATCH_ID_MAX
 
 SCRIM_MODE = "scrim"
+WINGMAN_MODE = "wingman"
+MATCH_MODES = (SCRIM_MODE, WINGMAN_MODE)
 MAP_RE = re.compile(r"^(de|cs)_[a-z0-9_]+$")
 STEAM_RE = re.compile(r"^[0-9]{17}$")
 FALLBACK_MAPS = [
@@ -290,16 +292,17 @@ def cleanup_pending_match(match: Match) -> None:
 
 
 def launch_match(match: Match, config: dict, confirm_switch: bool = False) -> dict:
+    target_mode = WINGMAN_MODE if match.format == Match.MatchFormat.TWO_V2 else SCRIM_MODE
     mode = current_mode_safe()
-    if mode != SCRIM_MODE:
+    if mode != target_mode:
         if not confirm_switch:
             raise ScrimError(
-                "Сервер не в режиме скрима. Подтвердите переключение в scrim — это перезапустит сервер (~30–40 секунд)."
+                f"Сервер не в режиме {target_mode}. Подтвердите переключение в {target_mode} — это перезапустит сервер (~30–40 секунд)."
             )
         try:
-            switch_mode(SCRIM_MODE)
+            switch_mode(target_mode)
         except Exception as exc:  # noqa: BLE001
-            raise ScrimError(f"Не удалось переключить сервер в scrim: {exc}") from exc
+            raise ScrimError(f"Не удалось переключить сервер в {target_mode}: {exc}") from exc
     filename = f"MatchZy/cc-{match.pk}.json"
     try:
         result = helper_call(

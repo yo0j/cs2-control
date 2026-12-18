@@ -1226,7 +1226,7 @@ class ScrimAndMatchEditTests(TestCase):
     def test_mix_2v2_flow_and_launch(self):
         self.client.force_login(self.operator)
         online = [{"steam_id64": STEAM_IDS[i], "name": f"Duo{i}"} for i in range(4)]
-        calls, p1, p2 = self._helper_patch(mode="scrim", loaded=True, online=online)
+        calls, p1, p2 = self._helper_patch(mode="wingman", loaded=True, online=online)
         with p1, p2:
             response = self.client.get(reverse("manage_scrim"), {"mode": "mix2"})
             self.assertEqual(response.status_code, 200)
@@ -1294,6 +1294,45 @@ class ScrimAndMatchEditTests(TestCase):
             self.assertContains(response, "ровно 4")
             # The 5v5 mix draft key is separate from the 2v2 one.
             self.assertEqual(self.client.session.get("scrim_mix_draft"), None)
+
+    def test_mix_2v2_switches_to_wingman_mode_with_confirmation(self):
+        self.client.force_login(self.operator)
+        online = [{"steam_id64": STEAM_IDS[i], "name": f"Duo{i}"} for i in range(4)]
+        calls, p1, p2 = self._helper_patch(mode="casual", loaded=True, online=online)
+        with p1, p2:
+            post = {
+                "variant": "mix2",
+                "action": "mix_build",
+                "map": "de_mirage",
+                "players": [p["steam_id64"] for p in online],
+            }
+            for p in online:
+                post[f"nick_{p['steam_id64']}"] = p["name"]
+            self.assertEqual(self.client.post(reverse("manage_scrim"), post).status_code, 302)
+            draft = self.client.session["scrim_mix2_draft"]
+            response = self.client.get(reverse("manage_scrim"), {"mode": "mix2"})
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "переключить его")
+            launch_post = {
+                "variant": "mix2",
+                "action": "mix_launch",
+                "team1_name": "Team A",
+                "team2_name": "Team B",
+                "map": "de_mirage",
+            }
+            for p in draft["players"]:
+                launch_post[f"team_{p['steam_id64']}"] = str(p["team"])
+            response = self.client.post(reverse("manage_scrim"), launch_post)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "отметьте подтверждение")
+            self.assertEqual(Match.objects.count(), 0)
+            self.assertEqual(calls["switch"], [])
+            response = self.client.post(reverse("manage_scrim"), {**launch_post, "confirm_switch": "1"})
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(calls["switch"], ["wingman"])
+            match = Match.objects.get()
+            self.assertTrue(match.format == Match.MatchFormat.TWO_V2)
+            self.assertTrue(calls["load"][0]["config"]["wingman"])
 
     def test_match_config_builder_validation(self):
         match = Match.objects.create(matchzy_match_id=MATCHZY_ID_BASE + 77, source=Match.Origin.PANEL, match_type=Match.MatchType.MIX)

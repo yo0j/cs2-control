@@ -19,6 +19,7 @@ from .models import Match, Season, Team
 from .scrim import (
     MAP_RE,
     SCRIM_MODE,
+    WINGMAN_MODE,
     ScrimError,
     balance_players,
     build_match_config,
@@ -340,6 +341,17 @@ def _scrim_base_context(request) -> dict:
     }
 
 
+def _with_target_mode(base: dict, target_mode: str) -> dict:
+    data = dict(base)
+    data["target_mode"] = target_mode
+    data["needs_switch"] = base.get("current_mode") != target_mode
+    return data
+
+
+def _target_mode_for_variant(variant: str) -> str:
+    return WINGMAN_MODE if variant == "mix2" else SCRIM_MODE
+
+
 def _approved_teams():
     return list(Team.objects.filter(status=Team.Status.APPROVED).prefetch_related("members").order_by("name"))
 
@@ -351,6 +363,7 @@ def _find_team(team_id: str):
 
 
 def _render_teams_step1(request, base: dict, error: str = "", selected_a: str = "", selected_b: str = "", selected_map: str = ""):
+    base = _with_target_mode(base, SCRIM_MODE)
     context = {
         **base,
         "variant": "teams",
@@ -378,6 +391,7 @@ def _render_teams_step2(
     members_b = list(team_b.members.all())
     selected_a = list(selected_a) if selected_a is not None else [m.steam_id64 for m in members_a[:5]]
     selected_b = list(selected_b) if selected_b is not None else [m.steam_id64 for m in members_b[:5]]
+    base = _with_target_mode(base, SCRIM_MODE)
     context = {
         **base,
         "variant": "teams",
@@ -439,6 +453,7 @@ def _render_mix_select(
     variant: str = "mix",
 ):
     spec = MIX_VARIANTS[variant]
+    base = _with_target_mode(base, _target_mode_for_variant(variant))
     if online_players is None:
         online_players, online_error = _online_players_safe()
     if selected_ids is None:
@@ -465,6 +480,7 @@ def _render_mix_select(
 
 def _render_mix_preview(request, base: dict, draft: dict, error: str = "", variant: str = "mix"):
     spec = MIX_VARIANTS[variant]
+    base = _with_target_mode(base, _target_mode_for_variant(variant))
     team1 = _draft_team_players(draft, 1)
     team2 = _draft_team_players(draft, 2)
     context = {
@@ -755,9 +771,14 @@ def manage_scrim(request):
                 )
             if not _validate_map(map_name, base["maps"]):
                 return _render_mix_preview(request, base, draft, error="Некорректная карта.", variant=variant)
-            if base["needs_switch"] and not confirm_switch:
+            target_mode = _target_mode_for_variant(variant)
+            if base["current_mode"] != target_mode and not confirm_switch:
                 return _render_mix_preview(
-                    request, base, draft, error="Сервер не в режиме скрима — отметьте подтверждение переключения в scrim.", variant=variant
+                    request,
+                    base,
+                    draft,
+                    error=f"Сервер не в режиме {target_mode} — отметьте подтверждение переключения в {target_mode}.",
+                    variant=variant,
                 )
             # Preserve the exact team split chosen in the preview.
             roster_a = [{"steam_id64": p["steam_id64"], "name": p["name"]} for p in team1_players]

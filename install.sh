@@ -56,7 +56,7 @@ Options:
   --rcon-password PASS      пароль RCON (по умолчанию генерируется)
   --admin-steamid ID        SteamID64 администратора (необязательно)
   --default-map MAP         карта по умолчанию (de_dust2)
-  --default-mode MODE       practice|scrim|competitive|casual|deathmatch
+  --default-mode MODE       practice|scrim|wingman|competitive|casual|deathmatch
   --bind-ip IP              LAN IP сервера/панели (определяется автоматически)
   --http-port N             HTTP-порт панели (8080)
   --https-port N            HTTPS-порт панели (8443)
@@ -250,7 +250,7 @@ fi
 # validation
 # ---------------------------------------------------------------------------
 [[ "$CS2_DEFAULT_MAP" =~ ^(de|cs)_[a-z0-9_]+$ ]] || die "Некорректная карта: $CS2_DEFAULT_MAP"
-case "$CS2_DEFAULT_MODE" in practice|scrim|competitive|casual|deathmatch) ;; *) die "Неизвестный режим: $CS2_DEFAULT_MODE" ;; esac
+case "$CS2_DEFAULT_MODE" in practice|scrim|wingman|competitive|casual|deathmatch) ;; *) die "Неизвестный режим: $CS2_DEFAULT_MODE" ;; esac
 for p in "$CS2_SERVER_PORT" "$CS2_TV_PORT" "$CS2_PANEL_HTTP_PORT" "$CS2_PANEL_HTTPS_PORT" "$CS2_MAXPLAYERS"; do
     [[ "$p" =~ ^[0-9]+$ ]] || die "Ожидалось число: $p"
 done

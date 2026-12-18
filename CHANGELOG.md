@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0 — 2026-12-18
+
+Полноценный серверный режим **2×2 Wingman** и запуск 2×2 в него.
+
+- **Новый режим сервера `wingman` («2×2 Wingman»):** карточка на дашборде
+  рядом с practice/scrim/competitive/casual/deathmatch, переключение из панели
+  или `sudo cs2-mode wingman` (алиасы `2v2`, `2x2`), `--default-mode wingman`
+  в установщике. CS2 запускается с `+game_type 0 +game_mode 2` (Wingman),
+  MatchZy и NadeLauncher включены, MatchZy стартует в warmup матч-режима
+  (`matchzy_autostart_mode 1`). Добавлены шаблоны `modes/wingman/`
+  (`mode.env`, `server.cfg`, `config_override.cfg`).
+- **Запуск микса 2×2 теперь использует режим `wingman`:** если сервер не в
+  `wingman`, панель после подтверждения переключает его (`cs2-mode wingman`),
+  затем загружает Wingman-конфиг (уже без смены `game_mode`). 5×5 скрим и
+  микс по-прежнему используют режим `scrim`.
+- **Правила MatchZy общие для 5×5 и 2×2:** сохранение настроек скрима пишет
+  `modes/scrim/config_override.cfg` и `modes/wingman/config_override.cfg`,
+  горячее применение работает и в активном режиме `wingman` (включая
+  отложенное применение во время матча и смену карты с завершением матча).
+- **Права/роли:** описание права `switch_mode` обновлено (wingman).
+- **Тесты:** 50 Django-тестов + 15 helper-тестов (включая wingman-режим:
+  переключение с подтверждением, live-настройки и смену карты в wingman).
+- Проверено на живом сервере: режим `wingman` запускается, helper применяет
+  настройки на лету, Wingman-матч загружается через `matchzy_loadmatch`.
+
 ## 0.2.2 — 2026-12-18
 
 Простой соревновательный режим 2×2 (Wingman) без регистрации команд и сезонов.
